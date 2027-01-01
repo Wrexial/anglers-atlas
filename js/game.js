@@ -2146,7 +2146,7 @@
      ATLAS
      ------------------------------------------------------------ */
   function openAtlas() {
-    if (!unlocked('atlas')) { toast('The World Atlas unlocks at Lv 2.', 'warn'); return; }
+    if (!unlocked('atlas')) { toast(`The World Atlas unlocks at Lv ${UNLOCK_BY_ID.atlas.level}.`, 'warn'); return; }
     if (!atlasSelected || !REALM_BY_ID[atlasSelected]) atlasSelected = state.realm;
     renderAtlas(true);
   }
@@ -3540,7 +3540,7 @@
   }
   function openJournal(tab) {
     if (transition) return;
-    if (!unlocked('journal')) { toast('The Journal unlocks at Lv 2.', 'warn'); return; }
+    if (!unlocked('journal')) { toast(`The Journal unlocks at Lv ${UNLOCK_BY_ID.journal.level}.`, 'warn'); return; }
     if (tab) journalTab = tab;
     if (modalOpen === 'journal') { refreshJournal(); return; }
     openModal('journal', journalHtml());
