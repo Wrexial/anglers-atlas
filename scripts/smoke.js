@@ -103,7 +103,15 @@ const CHROME_CANDIDATES = [
     items.forEach(it => { (by[it.level] = by[it.level] || []).push(it.name); });
     const bad = [];
     for (let lv = 2; lv <= 42; lv++) if (!by[lv] || by[lv].length !== 1) bad.push(lv + ':' + (by[lv] ? by[lv].length : 0));
-    return { count: items.length, bad, lv2: by[2] || [], lv3: by[3] || [], lv4: by[4] || [], lv10: by[10] || [], lv12: by[12] || [], lv17: by[17] || [] };
+    const catalog = window.AA.unlockCatalog();
+    const missing = [];
+    for (const it of catalog) if (!it.text || !it.desc || !it.where) missing.push(it.level + ':' + it.kind + ':' + it.text);
+    const lv4 = catalog.filter(i => i.level === 4).map(i => i.kind + ':' + i.text);
+    const lv14 = catalog.filter(i => i.level === 14).map(i => i.kind + ':' + i.text);
+    const lv17 = catalog.filter(i => i.level === 17).map(i => i.kind + ':' + i.text);
+    const lv23 = (catalog.find(i => i.level === 23) || {});
+    const lv35 = (catalog.find(i => i.level === 35) || {});
+    return { count: items.length, bad, lv2: by[2] || [], lv3: by[3] || [], lv4: by[4] || [], lv10: by[10] || [], lv12: by[12] || [], lv17: by[17] || [], catalogSize: catalog.length, missing, catLv4: lv4, catLv14: lv14, catLv17: lv17, upgradesDesc: lv23.desc || '', trawlWhere: lv35.where || '' };
   });
   if (!(pacingEarly.level === 1 && pacingEarly.xpNeed1 === 140 && pacingEarly.xpNeed2 === 160 &&
     pacingEarly.xpNeed3 === 220 && pacingEarly.xpNeed4 === 280 && pacingEarly.xpNeed5 === 320 &&
@@ -119,7 +127,12 @@ const CHROME_CANDIDATES = [
     scheduleInfo.lv4.length === 1 && /Journal/.test(scheduleInfo.lv4[0]) &&
     scheduleInfo.lv10.length === 1 && /Inn Orders/.test(scheduleInfo.lv10[0]) &&
     scheduleInfo.lv12.length === 1 && /Time & weather/.test(scheduleInfo.lv12[0]) &&
-    scheduleInfo.lv17.length === 1 && /Fishing Spots/.test(scheduleInfo.lv17[0]))) {
+    scheduleInfo.lv17.length === 1 && /Fishing Spots/.test(scheduleInfo.lv17[0]) &&
+    scheduleInfo.catalogSize > 41 && scheduleInfo.missing.length === 0 &&
+    scheduleInfo.catLv4.some(t => /bait:New bait in Tackle: Glowbug/.test(t)) &&
+    scheduleInfo.catLv14.some(t => /bait:New bait in Tackle: Spirit Bait/.test(t)) &&
+    /Tough Line/.test(scheduleInfo.upgradesDesc) && /Keen Hook/.test(scheduleInfo.upgradesDesc) &&
+    /deep water/.test(scheduleInfo.trawlWhere))) {
     throw new Error('EARLY PACING FAILED: ' + JSON.stringify({ pacingEarly, shopEarly, scheduleInfo }));
   }
 

@@ -205,6 +205,10 @@ button, .chip, .tab, .fish-card, .realm-card { -webkit-tap-highlight-color: tran
 .lu-item.lu-style i { color: #ffd166; }
 .lu-item.lu-rod { border-color: rgba(182, 156, 255, .32); background: rgba(182, 156, 255, .07); }
 .lu-item.lu-rod i { color: #b69cff; }
+.lu-item.lu-bait { border-color: rgba(95, 224, 138, .28); background: rgba(95, 224, 138, .06); }
+.lu-item.lu-bait i { color: #5fe08a; }
+.lu-item.lu-tab { border-color: rgba(255, 255, 255, .12); background: rgba(255, 255, 255, .035); }
+.lu-item.lu-tab i { color: #cfe0f0; }
 .lu-empty { font-size: 12px; color: #9fb8cf; padding: 10px; }
 
 .welcome { font-size: 13px; line-height: 1.6; color: #cfe0f0; }

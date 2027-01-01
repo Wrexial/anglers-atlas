@@ -169,27 +169,27 @@
      Creel, hotspots with Lure, etc.). `show:false` defs only gate journal tabs. */
   const UNLOCK_ALIAS = { postcards: 'creel', hotspots: 'lure' };
   const UNLOCK_DEFS = [
-    { id: 'atlas', level: 2, name: 'World Atlas', desc: 'A map of all 12 realms — their fish, bait, lore and travel.', where: 'Atlas button in the top bar.' },
-    { id: 'journal', level: 4, name: 'Angler\'s Journal + daily goals', desc: 'Daily goals, achievements, creel, postcards, log and settings in one place.', where: 'Journal button in the top bar.' },
-    { id: 'achievements', level: 14, name: 'Achievements tab', show: false },
-    { id: 'lure', level: 5, name: 'Lure twitching, fish shadows & feeding rings', desc: 'A tap while waiting twitches your lure. Shadows show fish closing in, and ringed feeding hotspots boost rare bites.', where: 'While waiting for a bite, tap the water or press SPACE.' },
-    { id: 'creel', level: 6, name: 'Creel, Keep/Release & Postcards', desc: 'Keep a catch (up to 24) instead of selling, release it for bonus XP, or save a postcard to your album.', where: 'Catch result screen → Keep / Release / Postcard; Journal → Creel & Postcards.' },
-    { id: 'log', level: 6, name: 'Fishing Log tab', show: false },
-    { id: 'orders', level: 10, name: 'Inn Orders', desc: 'Daily catch orders from the inn — land the requested fish to claim bonus coins and XP.', where: 'Journal → Goals → Inn Orders.' },
-    { id: 'env', level: 12, name: 'Time & weather info', desc: 'Dawn, day, dusk and night plus each realm\'s weather shift what bites. Fish in their favourite time or weather bite more often and earn +12% XP.', where: 'Time & weather chip in the top bar — click it to rest until the next phase.' },
-    { id: 'realmsTab', level: 12, name: 'Journal Realms tab', show: false },
-    { id: 'spots', level: 17, name: 'Fishing Spots', desc: 'Each realm has two spots: the calm dock and a wild spot with rarer, harder fish.', where: 'SPOT chip in the top bar — click to switch spots.' },
-    { id: 'seasons', level: 20, name: 'Seasons & festival tides', desc: 'Seasons turn every 3 in-game days. Every fish has a favourite season (+12% XP and more likely to bite), and festival tides add rare-fish and XP bonuses.', where: 'Time & weather chip, Compendium → Best season and Journal header.' },
-    { id: 'tank', level: 21, name: 'Fish Tank', desc: 'A 6-fish aquarium where caught species swim. Decorate it and build a collection.', where: 'Tank button in the top bar.' },
-    { id: 'upgrades', level: 23, name: 'Rod Upgrades', desc: 'Permanent rod mods: Tough Line, Keen Hook and Light Float.', where: 'Tackle Shop → Rod Upgrades.' },
-    { id: 'techniques', level: 25, name: 'Rod Techniques', desc: 'Pick an angler stance — Balanced, Steady Reel, Snap Hook or Drift Cast — to trade ease, bite speed or rare odds.', where: 'Tackle Shop → Technique.' },
-    { id: 'craft', level: 27, name: 'Bait Crafting', desc: 'Spend coins and a creel fish to make 4-cast buffs: Chum, Shimmer Paste or Calm Balm.', where: 'Tackle Shop → Craft Bait.' },
-    { id: 'cooking', level: 29, name: 'Cook Dishes', desc: 'Cook a creel fish into 8 charges of a stronger buff.', where: 'Tackle Shop → Cook Dishes.' },
-    { id: 'derby', level: 31, name: 'Daily Fishing Derby', desc: 'Three 60-second scored runs a day; your best fish is posted to the shared daily leaderboard.', where: 'Journal → Goals → Start Derby (or the ⚑ chip once a run is live).' },
-    { id: 'traps', level: 32, name: 'Crab Pots', desc: 'Set up to 3 crab pots in a realm and collect a random fish about 40 seconds later.', where: 'Journal → Creel → Crab Pots.' },
-    { id: 'nursery', level: 33, name: 'Tank nursery roe', desc: 'Tank fish produce roe as days pass — collect it for coins and XP.', where: 'Tank → Collect roe button.' },
-    { id: 'trawl', level: 35, name: 'Trawl schools on deep casts', desc: 'Deep casts in open water can hook a school of extra fish that are auto-sold when you land the catch.', where: 'Cast far out (deep water) in any non-ice realm.' },
-    { id: 'rumor', level: 37, name: 'Rumor Board', desc: 'Hints for the realm, depth, time and weather of the legendary and mythic fish you haven\'t caught yet.', where: 'Journal → Goals → Rumor Board.' }
+    { id: 'atlas', level: 2, name: 'World Atlas', desc: 'Browse all 12 realms — their fish, preferred bait, depth, weather and lore — and travel to any realm you have unlocked.', where: 'Atlas button in the top bar.' },
+    { id: 'journal', level: 4, name: 'Angler\'s Journal + daily goals', desc: 'Daily goals, achievements, creel, postcards, log and settings in one place. Goals ask you to catch fish under a condition and pay coins + XP when claimed.', where: 'Journal button in the top bar — open the Goals tab to claim rewards.' },
+    { id: 'achievements', level: 14, name: 'Achievements tab', show: false, desc: 'Journal tab: 21 achievements to chase — first catches, rare and mythic finds, variants, realm mastery, the derby and a complete Atlas.', where: 'Journal → Achievements.' },
+    { id: 'lure', level: 5, name: 'Lure twitching, fish shadows & feeding rings', desc: 'A tap while waiting twitches your lure. Shadows show fish closing in, and glowing feeding rings mark hotspots with better rare-fish odds and faster bites.', where: 'While waiting for a bite, tap the water or press SPACE.' },
+    { id: 'creel', level: 6, name: 'Creel, Keep/Release & Postcards', desc: 'Keep a catch (up to 24) to sell, cook or craft with later, release it for bonus XP, or save a postcard.', where: 'Catch result screen → Keep / Release / Postcard; Journal → Creel & Postcards.' },
+    { id: 'log', level: 6, name: 'Fishing Log tab', show: false, desc: 'Journal tab: every catch is recorded with size, quality, realm, spot, time and weather, plus Mythic/Shadow drought counters.', where: 'Journal → Log.' },
+    { id: 'orders', level: 10, name: 'Inn Orders', desc: 'Daily catch orders from the inn — land the requested fish, then claim coins and XP in the Journal. One order a day until Lv 20, then two.', where: 'Journal → Goals → Inn Orders.' },
+    { id: 'env', level: 12, name: 'Time & weather info', desc: 'Time of day and each realm\'s weather shift what bites. Fish in their favourite time or weather are more likely and earn +12% XP.', where: 'Time & weather chip in the top bar — click it to rest until the next phase.' },
+    { id: 'realmsTab', level: 12, name: 'Journal Realms tab', show: false, desc: 'Journal tab: per-realm species progress bars — catch all species in a realm for +750 coins and +500 XP.', where: 'Journal → Realms.' },
+    { id: 'spots', level: 17, name: 'Fishing Spots', desc: 'Each realm has two spots: the calm dock and a wild spot with rarer, harder fish (plus an ice hole in Hoarfrost).', where: 'SPOT chip in the top bar — click to switch spots.' },
+    { id: 'seasons', level: 20, name: 'Seasons & festival tides', desc: 'Seasons turn every 3 in-game days. Every fish has a favourite season (+12% XP and better odds), and festival tides add rare-fish and XP bonuses.', where: 'Time & weather chip, Compendium → Best season and Journal header.' },
+    { id: 'tank', level: 21, name: 'Fish Tank', desc: 'A 6-fish aquarium: newly caught species hop in automatically, click caught species to choose which six swim, pick decor and set a favourite fish.', where: 'Tank button in the top bar.' },
+    { id: 'upgrades', level: 23, name: 'Rod Upgrades', desc: 'Permanent rod mods bought with coins: Tough Line (+12% fight ease), Keen Hook (+12% bite window) and Light Float (-8% bite wait). Two tiers each.', where: 'Tackle Shop → Rod Upgrades.' },
+    { id: 'techniques', level: 25, name: 'Rod Techniques', desc: 'Equip one angler stance: Balanced (no mods), Steady Reel (+12% ease, shorter bite window), Snap Hook (+15% bite window, faster bites, -6% ease) or Drift Cast (+12% rare odds, slower bites).', where: 'Tackle Shop → Technique.' },
+    { id: 'craft', level: 27, name: 'Bait Crafting', desc: 'Turn a creel fish + coins into 4-cast buffs: Chum Bucket (+35% faster bites), Shimmer Paste (+40% rare+ chance) or Calm Balm (next 4 fights 12% easier).', where: 'Tackle Shop → Craft Bait.' },
+    { id: 'cooking', level: 29, name: 'Cook Dishes', desc: 'Cook a creel fish + coins into 8 charges of a stronger buff: Hearty Chowder (faster bites), Glazed Skewers (+40% rare chance) or Calming Broth (easier fights).', where: 'Tackle Shop → Cook Dishes.' },
+    { id: 'derby', level: 31, name: 'Daily Fishing Derby', desc: 'Three 60-second scored runs a day. Points grow with rarity, size, quality and variant; your best run posts to the shared daily leaderboard.', where: 'Journal → Goals → Start Derby (or the ⚑ chip once a run is live).' },
+    { id: 'traps', level: 32, name: 'Crab Pots', desc: 'Set up to 3 crab pots (40 coins each) in the realm you are in, then collect them about 40 seconds later for a random realm fish.', where: 'Journal → Creel → Crab Pots.' },
+    { id: 'nursery', level: 33, name: 'Tank nursery roe', desc: 'Tank fish produce roe each full day cycle (rarer fish produce more) — collect it from the Tank for coins and XP.', where: 'Tank → Collect roe button.' },
+    { id: 'trawl', level: 35, name: 'Trawl schools on deep casts', desc: 'Deep casts in open water can hook a school of extra fish; they are auto-sold when you land the catch.', where: 'Cast far out (deep water) in any non-ice realm.' },
+    { id: 'rumor', level: 37, name: 'Rumor Board', desc: 'Hints for where and when legendary and mythic fish bite: realm, depth, best time and best weather for each uncaught one.', where: 'Journal → Goals → Rumor Board.' }
   ];
   const UNLOCK_BY_ID = {};
   UNLOCK_DEFS.forEach(u => { UNLOCK_BY_ID[u.id] = u; });
@@ -1645,7 +1645,7 @@
   }
 
   function styleWhere(k) {
-    if (k === 'duel') return 'Fight a Legendary or Mythic fish — their bouts become multi-round duels.';
+    if (k === 'duel') return 'Fought by Legendary and Mythic fish — their bouts become multi-round duels.';
     const seen = [];
     for (const sp of SPECIES) {
       if (sp.style !== k) continue;
@@ -1657,27 +1657,52 @@
     const shown = names.slice(0, 4).join(', ') + (names.length > 4 ? ` and ${names.length - 4} more` : '');
     return `Fought by fish in ${shown} — the Compendium shows which species use it.`;
   }
+  function buildLevelItems(lv, dry) {
+    const items = [];
+    for (const u of UNLOCK_DEFS) if (u.level === lv) {
+      items.push({ kind: u.show === false ? 'tab' : 'unlock', text: u.name, desc: u.desc || '', where: u.where || '' });
+    }
+    for (const k in STYLES) if (STYLES[k].level === lv) {
+      const st = STYLES[k];
+      items.push({ kind: 'style', text: `New technique: ${st.name}`, desc: st.blurb || '', where: styleWhere(k) });
+    }
+    for (const r of RODS) if (r.level === lv && r.cost > 0) {
+      items.push({
+        kind: 'rod', text: `New rod in Tackle: ${r.name}`, desc: r.desc || '',
+        where: `Buy it in the Tackle Shop for ${fmt(r.cost)} coins · Fight ease +${Math.round(r.ease * 100)}% · Quality +${Math.round(r.quality * 100)}% · Luck +${Math.round(r.luck * 100)}%.`
+      });
+    }
+    for (const r of REALMS) if (r.level === lv) {
+      let baitNote = '';
+      const primary = r.baits && r.baits[0];
+      const bdef = BAITS.find(x => x.id === primary);
+      if (bdef) {
+        baitNote = bdef.name;
+        if (!dry && !state.baits.includes(primary)) { state.baits.push(primary); state.bait = primary; }
+      }
+      const nSpecies = (SPECIES_BY_REALM[r.id] || []).length;
+      items.push({
+        kind: 'realm', text: `New realm: ${r.name}`, desc: r.desc || '',
+        where: `${nSpecies} species to catch · Travel there from the World Atlas${baitNote ? ' · Starter bait: ' + baitNote : ''}`,
+        realmId: r.id, baitName: baitNote
+      });
+    }
+    for (const b of BAITS) {
+      if (b.level !== lv) continue;
+      if (REALMS.some(r => r.level === lv && r.baits && r.baits[0] === b.id)) continue;
+      items.push({
+        kind: 'bait', text: `New bait in Tackle: ${b.name}`, desc: b.desc || '',
+        where: `Buy it in the Tackle Shop for ${fmt(b.cost)} coins — bait is kept forever once bought.`
+      });
+    }
+    return items;
+  }
   function onLevelUp(fromLv, toLv) {
     const items = [];
-    const grantedBaits = {};
     let levelCoins = 0;
     for (let lv = fromLv + 1; lv <= toLv; lv++) {
       levelCoins += 25 * lv;
-      for (const u of UNLOCK_DEFS) if (u.level === lv && u.show !== false) items.push({ kind: 'unlock', text: u.name, desc: u.desc || '', where: u.where || '' });
-      for (const k in STYLES) if (STYLES[k].level === lv) items.push({ kind: 'style', text: `New technique: ${STYLES[k].name}`, desc: STYLES[k].blurb || '', where: styleWhere(k) });
-      for (const r of RODS) if (r.level === lv && r.cost > 0) items.push({ kind: 'rod', text: `New rod in Tackle: ${r.name}`, desc: r.desc || '', where: `Buy it in the Tackle Shop for ${fmt(r.cost)} coins.` });
-      for (const r of REALMS) if (r.level === lv) {
-        let baitNote = '';
-        const primary = r.baits && r.baits[0];
-        const bdef = BAITS.find(x => x.id === primary);
-        if (bdef && !state.baits.includes(primary)) {
-          state.baits.push(primary);
-          state.bait = primary;
-          grantedBaits[r.id] = bdef.name;
-          baitNote = bdef.name;
-        }
-        items.push({ kind: 'realm', text: `New realm: ${r.name}`, desc: r.desc || '', where: `Travel there from the World Atlas${baitNote ? ' · Starter bait: ' + baitNote : ''}`, realmId: r.id, baitName: baitNote });
-      }
+      items.push(...buildLevelItems(lv, false));
     }
     if (levelCoins > 0) state.coins += levelCoins;
     if (!pendingLevelPopup) pendingLevelPopup = { fromLv: fromLv, toLv: toLv, items: [], coins: 0 };
@@ -1690,7 +1715,7 @@
   }
   function levelUpHtml(p) {
     const levelText = p.fromLv + 1 === p.toLv ? `Lv ${p.toLv}` : `Lv ${p.fromLv + 1}–${p.toLv}`;
-    const sym = { unlock: '✦', realm: '◎', style: '⚔', rod: '♜' };
+    const sym = { unlock: '✦', realm: '◎', style: '⚔', rod: '♜', bait: '◈', tab: '▤' };
     const list = p.items.length
       ? p.items.map(it => {
         let extra = '';
@@ -4436,6 +4461,13 @@
       for (const k in STYLES) if (STYLES[k].level > 1) items.push({ level: STYLES[k].level, kind: 'style', name: STYLES[k].name });
       for (const r of RODS) if (r.cost > 0 && r.level > 1) items.push({ level: r.level, kind: 'rod', name: r.name });
       return items;
+    },
+    unlockCatalog() {
+      const out = [];
+      for (let lv = 2; lv <= MAX_LEVEL; lv++) {
+        for (const it of buildLevelItems(lv, true)) out.push({ level: lv, kind: it.kind, text: it.text, desc: it.desc, where: it.where });
+      }
+      return out;
     },
     cycleSpot() { cycleSpot(); },
     setSpot(n) {
