@@ -5,6 +5,8 @@
 (function () {
   'use strict';
 
+  const MAX_LEVEL = 42;
+
   const TIERS = [
     { id: 'common',    name: 'Common',    color: '#a9bccf', weight: 56, offset: 0, glow: 0x9fb3c8 },
     { id: 'uncommon',  name: 'Uncommon',  color: '#5fe08a', weight: 27, offset: 0, glow: 0x5fe08a },
@@ -509,13 +511,15 @@
 
   function minLevelOf(sp) {
     const realm = REALM_BY_ID[sp.realm];
-    return Math.max(realm.level + TIERS[sp.tier].offset, STYLES[sp.style].level);
+    // Availability is gated by realm/tier only: locked minigame styles fall back
+    // to the baseline techniques until unlocked, so early waters stay varied.
+    return Math.min(MAX_LEVEL, realm.level + TIERS[sp.tier].offset);
   }
 
   // Early levels (1–4) are deliberately slower; from Lv 5 the curve is smooth
   // and leans gentler than the old endgame so every level can carry one unlock
   // without making the late game a grind.
-  const XP_EARLY = { 1: 140, 2: 200, 3: 270, 4: 350 };
+  const XP_EARLY = { 1: 140, 2: 160, 3: 220, 4: 280, 5: 320, 6: 350 };
   function xpNeed(level) {
     if (XP_EARLY[level]) return XP_EARLY[level];
     return Math.floor(270 + 10 * Math.pow(level, 1.35));
@@ -524,7 +528,7 @@
   window.GAME_DATA = {
     TIERS, STYLES, RODS, BAITS, REALMS, SPECIES, DEPTHS,
     QUALITIES, VARIANTS, SHAPE_WEIGHT_K,
-    REALM_BY_ID, SPECIES_BY_ID, SPECIES_BY_REALM,
+    REALM_BY_ID, SPECIES_BY_ID, SPECIES_BY_REALM, MAX_LEVEL,
     minLevelOf, xpNeed
   };
 })();
