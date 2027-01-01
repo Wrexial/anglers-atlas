@@ -141,6 +141,7 @@
     { id: 'creel', level: 2, name: 'Creel + Keep / Release' },
     { id: 'lure', level: 2, name: 'Lure twitching + fish shadows' },
     { id: 'postcards', level: 2, name: 'Catch Postcards' },
+    { id: 'hotspots', level: 2, name: 'Feeding rings & hotspots' },
     { id: 'spots', level: 3, name: 'Fishing Spots' },
     { id: 'orders', level: 3, name: 'Inn Orders' },
     { id: 'seasons', level: 3, name: 'Seasons & festival tides' },
@@ -555,6 +556,7 @@
   let lureHeat = 0, lureShadows = [], waitHotspot = null; // lure twitching + readable shadows
   let pendingExtras = [], forceTrawl = false, iceT = 0; // deep-cast school bonus + ice-hole timer
   let derbyRun = null, derbyBoard = null, derbyBoardLoading = false, derbyBoardError = '';
+  let pendingLevelPopup = null, levelPopupHold = 0;
   let tankAnim = null; // requestAnimationFrame handle for the Fish Tank modal
   let tangle = null; // { snag, t, hits, need } when a cast catches on a hazard
   let castHotspot = null;
@@ -841,6 +843,7 @@
   // Active fish behaviour: a visible feeding ring appears on the water; casting
   // near it improves rare-fish odds and shortens the wait.
   function spawnHotspot(force) {
+    if (!unlocked('hotspots')) return null;
     if (!force && (transition || modalOpen || mode === 'fight' || mode === 'result')) return null;
     if (hotspots.length >= 2) return null;
     const p = 0.16 + Math.random() * 0.68;
@@ -850,6 +853,7 @@
     return hs;
   }
   function findHotspot(x, y) {
+    if (!unlocked('hotspots')) return null;
     for (const hs of hotspots) {
       if (hs.t < hs.dur && Math.hypot(hs.x - x, hs.y - y) <= hs.r) return hs;
     }
@@ -868,15 +872,19 @@
       leapT -= dt;
       if (leapT <= 0) { leapT = 4.5 + Math.random() * 6; spawnAmbientLeap(); }
     }
-    hotspotT -= dt;
-    if (hotspotT <= 0) {
-      if (mode === 'fight' || mode === 'result' || modalOpen) hotspotT = 1.2;
-      else { spawnHotspot(); hotspotT = 7 + Math.random() * 7; }
-    }
-    for (let i = hotspots.length - 1; i >= 0; i--) {
-      const hs = hotspots[i];
-      hs.t += dt;
-      if (hs.t >= hs.dur) hotspots.splice(i, 1);
+    if (!unlocked('hotspots')) {
+      hotspots.length = 0;
+    } else {
+      hotspotT -= dt;
+      if (hotspotT <= 0) {
+        if (mode === 'fight' || mode === 'result' || modalOpen) hotspotT = 1.2;
+        else { spawnHotspot(); hotspotT = 7 + Math.random() * 7; }
+      }
+      for (let i = hotspots.length - 1; i >= 0; i--) {
+        const hs = hotspots[i];
+        hs.t += dt;
+        if (hs.t >= hs.dur) hotspots.splice(i, 1);
+      }
     }
     for (let i = leaps.length - 1; i >= 0; i--) {
       const lp = leaps[i];
@@ -1504,28 +1512,50 @@
   }
 
   function addXp(amount) {
+    const fromLv = state.level;
     state.xp += amount;
-    let leveled = false, lastLv = state.level;
     while (state.level < 40 && state.xp >= xpNeed(state.level)) {
       state.xp -= xpNeed(state.level);
       state.level++;
-      leveled = true; lastLv = state.level;
     }
-    if (leveled) onLevelUp(lastLv);
+    if (state.level > fromLv) onLevelUp(fromLv, state.level);
   }
 
-  function onLevelUp(lv) {
-    Sound.play('levelup');
-    toast(`LEVEL UP — Lv ${lv}!`, 'gold');
-    for (const r of REALMS) if (r.level === lv) toast(`New realm unlocked: ${r.name}`, 'cyan');
-    for (const k in STYLES) if (STYLES[k].level === lv) toast(`New technique: ${STYLES[k].name}`, 'cyan');
-    for (const r of RODS) if (r.level === lv && r.cost > 0) toast(`New rod available in Tackle: ${r.name}`, 'gold');
-    const newAtLv = UNLOCK_DEFS.filter(u => u.level === lv).map(u => u.name);
-    if (newAtLv.length) {
-      const shown = newAtLv.slice(0, 4).join(' · ') + (newAtLv.length > 4 ? ` +${newAtLv.length - 4} more` : '');
-      toast(`New at Lv ${lv}: ${shown}`, 'cyan');
+  function onLevelUp(fromLv, toLv) {
+    const items = [];
+    for (let lv = fromLv + 1; lv <= toLv; lv++) {
+      for (const u of UNLOCK_DEFS) if (u.level === lv) items.push({ kind: 'unlock', text: u.name });
+      for (const r of REALMS) if (r.level === lv) items.push({ kind: 'realm', text: `New realm: ${r.name}` });
+      for (const k in STYLES) if (STYLES[k].level === lv) items.push({ kind: 'style', text: `New technique: ${STYLES[k].name}` });
+      for (const r of RODS) if (r.level === lv && r.cost > 0) items.push({ kind: 'rod', text: `New rod in Tackle: ${r.name}` });
     }
+    if (!pendingLevelPopup) pendingLevelPopup = { fromLv: fromLv, toLv: toLv, items: [] };
+    else pendingLevelPopup.toLv = toLv;
+    pendingLevelPopup.items.push(...items);
     applyUnlocks();
+    if (!levelPopupHold && !modalOpen && !transition && mode !== 'fight' && mode !== 'result') flushLevelPopup();
+  }
+  function levelUpHtml(p) {
+    const levelText = p.fromLv + 1 === p.toLv ? `Lv ${p.toLv}` : `Lv ${p.fromLv + 1}–${p.toLv}`;
+    const sym = { unlock: '✦', realm: '◎', style: '⚔', rod: '♜' };
+    const list = p.items.length
+      ? p.items.map(it => `<div class="lu-item lu-${it.kind}"><i>${sym[it.kind] || '✦'}</i><span>${it.text}</span></div>`).join('')
+      : `<div class="lu-empty">The water feels a little more familiar now.</div>`;
+    return `<div class="modal-head"><h2>Level Up!</h2><div class="head-note">Lv ${p.fromLv} → ${p.toLv}</div><button class="xbtn" data-close>✕</button></div>
+      <div class="levelup-pop">
+        <div class="lu-badge">${p.toLv}</div>
+        <div class="lu-title">Angler ${levelText}</div>
+        <div class="lu-sub">You unlocked:</div>
+        <div class="lu-list">${list}</div>
+        <button class="primary" data-close id="levelupContinue">Continue fishing</button>
+      </div>`;
+  }
+  function flushLevelPopup() {
+    if (!pendingLevelPopup || levelPopupHold || modalOpen || transition || mode === 'fight' || mode === 'result') return;
+    const p = pendingLevelPopup;
+    pendingLevelPopup = null;
+    Sound.play('levelup');
+    openModal('levelup', levelUpHtml(p));
   }
 
   /* ------------------------------------------------------------
@@ -1897,6 +1927,7 @@
     updateHud();
     updateTutorialUI();
     if (pendingEndgame) { pendingEndgame = false; showEndgame(); }
+    if (!modalOpen) flushLevelPopup();
   }
 
   /* ------------------------------------------------------------
@@ -2502,12 +2533,12 @@
       plays: (prev.plays || 0) + 1
     };
     state.coins += rewardCoins;
+    showDerbyResult({ score: run.score, fish: run.fish, rewardCoins: rewardCoins, rewardXp: rewardXp, realm: run.realm });
+    Sound.play('win');
     addXp(rewardXp);
     checkAchievements();
     save(); updateHud(); updateDerbyHud();
     cloudSubmitDerby(run.score, run.fish, today);
-    Sound.play('win');
-    showDerbyResult({ score: run.score, fish: run.fish, rewardCoins: rewardCoins, rewardXp: rewardXp, realm: run.realm });
   }
   function showDerbyResult(r) {
     const rn = (REALM_BY_ID[r.realm] || realm).name;

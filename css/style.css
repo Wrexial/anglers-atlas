@@ -175,6 +175,21 @@ button, .chip, .tab, .fish-card, .realm-card { -webkit-tap-highlight-color: tran
 .sheet-journal { width: 1060px; }
 .sheet-help { width: 800px; }
 .sheet-derby { width: 560px; }
+.sheet-levelup { width: 500px; }
+.levelup-pop { text-align: center; padding: 4px 6px 2px; }
+.lu-badge { width: 68px; height: 68px; margin: 0 auto 10px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 800; color: #06121c; background: radial-gradient(circle at 35% 28%, #ffe9a8, #ffd166 55%, #f0a93a); border: 3px solid #fff3c4; box-shadow: 0 0 32px rgba(255, 209, 102, .45); }
+.lu-title { font-size: 24px; font-weight: 800; color: #eaf6ff; letter-spacing: .5px; }
+.lu-sub { font-size: 11px; letter-spacing: 1.4px; text-transform: uppercase; color: #8fa9c0; margin: 12px 0 7px; }
+.lu-list { display: flex; flex-direction: column; gap: 6px; text-align: left; margin-bottom: 15px; max-height: 290px; overflow-y: auto; padding-right: 3px; }
+.lu-item { display: flex; align-items: center; gap: 9px; padding: 8px 11px; background: rgba(127, 232, 255, .06); border: 1px solid rgba(127, 232, 255, .2); border-radius: 9px; font-size: 12.5px; color: #dceaf7; }
+.lu-item i { font-style: normal; width: 20px; text-align: center; color: #7fe8ff; font-size: 14px; }
+.lu-item.lu-realm { border-color: rgba(95, 224, 138, .32); background: rgba(95, 224, 138, .07); }
+.lu-item.lu-realm i { color: #5fe08a; }
+.lu-item.lu-style { border-color: rgba(255, 209, 102, .3); background: rgba(255, 209, 102, .06); }
+.lu-item.lu-style i { color: #ffd166; }
+.lu-item.lu-rod { border-color: rgba(182, 156, 255, .32); background: rgba(182, 156, 255, .07); }
+.lu-item.lu-rod i { color: #b69cff; }
+.lu-empty { font-size: 12px; color: #9fb8cf; padding: 10px; }
 
 .welcome { font-size: 13px; line-height: 1.6; color: #cfe0f0; }
 .welcome p { margin: 0 0 10px; }

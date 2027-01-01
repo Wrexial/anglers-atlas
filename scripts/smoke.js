@@ -24,7 +24,7 @@ const CHROME_CANDIDATES = [
   fs.mkdirSync(shotsDir, { recursive: true });
   fs.mkdirSync(extraDir, { recursive: true });
   // Curated README screenshots are refreshed in shots/; everything else goes to git-ignored smoke-out/.
-  const CURATED = new Set(['01-idle.png', '02-atlas.png', '03-compendium.png', '04-shop.png', '05-help.png', '06-fight-tap.png', '11-fight-rhythm.png', '13-fight-duel.png', '14-fight-mythic.png', '15-result.png', '18-tank.png', '19-journal.png', '20-endgame.png', '21-cloud.png', '22-wild-spot.png', 'mobile-portrait.png', 'travel.png']);
+  const CURATED = new Set(['01-idle.png', '02-atlas.png', '03-compendium.png', '04-shop.png', '05-help.png', '06-fight-tap.png', '11-fight-rhythm.png', '13-fight-duel.png', '14-fight-mythic.png', '15-result.png', '18-tank.png', '19-journal.png', '20-endgame.png', '21-cloud.png', '22-wild-spot.png', '23-levelup.png', 'mobile-portrait.png', 'travel.png']);
   const shot = (name) => path.join(CURATED.has(name) ? shotsDir : extraDir, name);
 
   const errors = [];
@@ -74,7 +74,9 @@ const CHROME_CANDIDATES = [
       tankHidden: hidden('.topbtns [data-modal="tank"]'),
       envHidden: hidden('#envChip'),
       spotChip: !!document.getElementById('spotChip'),
-      creelChip: !!document.querySelector('.creel-chip')
+      creelChip: !!document.querySelector('.creel-chip'),
+      hotspotBlocked: !window.AA.spawnHotspot(),
+      hotspots: window.AA.hotspots
     };
   });
   await page.evaluate(() => window.AA.openModal('shop'));
@@ -92,6 +94,7 @@ const CHROME_CANDIDATES = [
     pacingEarly.xpNeed3 === 270 && pacingEarly.xpNeed4 === 350 && pacingEarly.xpNeed8 === 391 &&
     pacingEarly.journalHidden && pacingEarly.tankHidden &&
     pacingEarly.envHidden && !pacingEarly.spotChip && !pacingEarly.creelChip &&
+    pacingEarly.hotspotBlocked && pacingEarly.hotspots === 0 &&
     shopEarly.cols === 2 && shopEarly.mods === 0 && shopEarly.craft === 0 && shopEarly.cook === 0 && shopEarly.skills === 0)) {
     throw new Error('EARLY PACING FAILED: ' + JSON.stringify({ pacingEarly, shopEarly }));
   }
@@ -263,6 +266,16 @@ const CHROME_CANDIDATES = [
     await page.mouse.up();
   }
 
+  // Close a modal chain (e.g. result -> level-up popup) during regression tests.
+  async function closeAllModals() {
+    for (let i = 0; i < 5; i++) {
+      const open = await page.evaluate(() => !document.getElementById('modalRoot').classList.contains('hidden'));
+      if (!open) break;
+      await page.evaluate(() => window.AA.closeModal());
+      await new Promise(r => setTimeout(r, 110));
+    }
+  }
+
   // --- full cast -> bite -> fight -> catch flow ---
   await castAt(0.5);
   await new Promise(r => setTimeout(r, 250));
@@ -332,7 +345,19 @@ const CHROME_CANDIDATES = [
   });
   console.log('POSTCARD:', JSON.stringify(postcardRes));
   await page.evaluate(() => window.AA.closeModal());
-  await new Promise(r => setTimeout(r, 300));
+  await new Promise(r => setTimeout(r, 350));
+  const levelupInfo = await page.evaluate(() => ({
+    sheet: document.getElementById('sheet').className,
+    text: document.getElementById('sheet').innerText,
+    open: !document.getElementById('modalRoot').classList.contains('hidden')
+  }));
+  if (!(levelupInfo.open && /sheet-levelup/.test(levelupInfo.sheet) && /Level Up!/.test(levelupInfo.text) && /Creel|Journal|Lure/i.test(levelupInfo.text))) {
+    throw new Error('LEVEL-UP POPUP FAILED: ' + JSON.stringify(levelupInfo));
+  }
+  await page.screenshot({ path: shot('23-levelup.png') });
+  await page.evaluate(() => window.AA.closeModal());
+  await new Promise(r => setTimeout(r, 200));
+  console.log('LEVEL-UP POPUP:', JSON.stringify({ sheet: levelupInfo.sheet, hasLv2: /Lv 2/.test(levelupInfo.text), len: levelupInfo.text.length }));
 
   // --- defeat path ---
   await castAt(0.5);
@@ -464,6 +489,7 @@ const CHROME_CANDIDATES = [
   await page.click('#resultKeep');
   await new Promise(r => setTimeout(r, 200));
   const keptN = await page.evaluate(() => window.AA.state.creel.length);
+  await closeAllModals();
   await page.evaluate(() => window.AA.openJournal('creel'));
   await new Promise(r => setTimeout(r, 300));
   const coinsBeforeSell = await page.evaluate(() => window.AA.state.coins);
@@ -482,6 +508,7 @@ const CHROME_CANDIDATES = [
   await page.click('#resultRelease');
   await new Promise(r => setTimeout(r, 220));
   const releaseInfo = await page.evaluate(() => ({ released: window.AA.state.stats.released || 0, creel: window.AA.state.creel.length }));
+  await closeAllModals();
   await page.evaluate(() => window.AA.debugFight('dace'));
   await new Promise(r => setTimeout(r, 160));
   await page.evaluate(() => window.AA.winFight());
@@ -490,6 +517,7 @@ const CHROME_CANDIDATES = [
   await page.click('#resultContinue');
   await new Promise(r => setTimeout(r, 220));
   const sellInfo = await page.evaluate(() => ({ sold: window.AA.state.stats.sold || 0, coins: window.AA.state.coins }));
+  await closeAllModals();
 
   // rod upgrade + bait crafting from a kept fish
   await page.evaluate(() => window.AA.debugFight('minnow'));
@@ -498,6 +526,7 @@ const CHROME_CANDIDATES = [
   await until(() => !!document.getElementById('resultKeep'), 3000);
   await page.click('#resultKeep');
   await new Promise(r => setTimeout(r, 180));
+  await closeAllModals();
   await page.evaluate(() => { window.AA.addCoins(2000); window.AA.openModal('shop'); });
   await new Promise(r => setTimeout(r, 350));
   const modBtn = await page.$('[data-buy-mod="line"]');
@@ -563,10 +592,12 @@ const CHROME_CANDIDATES = [
     await until(() => window.AA.mode === 'result', 2500);
     await page.evaluate(() => window.AA.closeModal());
     await new Promise(r => setTimeout(r, 100));
+    await closeAllModals();
   }
   const milestoneInfo = await page.evaluate(() => ({ millpond: !!window.AA.state.milestones.millpond, comp: Object.keys(window.AA.state.comp).length, ach: Object.keys(window.AA.state.ach).length }));
   if (!milestoneInfo.millpond) throw new Error('REALM MILESTONE FAILED: ' + JSON.stringify(milestoneInfo));
   console.log('SYSTEMS:', JSON.stringify({ questCount, envNight, envRest, albumCount, keptN, coinsBeforeSell, afterSell, releaseInfo, coinsBeforeSellBtn, sellInfo, upgradeInfo, decorId, favId, settingsInfo, snagCast, tangleMode, hotspotSpawn, milestoneInfo }));
+  await closeAllModals();
 
   // --- content pass validation: 96 species (8 per realm), valid refs, 7th rod ---
   const contentInfo = await page.evaluate(() => {
@@ -683,6 +714,7 @@ const CHROME_CANDIDATES = [
       await until(() => window.AA.mode === 'result', 2500);
       await page.evaluate(() => window.AA.closeModal());
       await new Promise(r => setTimeout(r, 100));
+      await closeAllModals();
     }
   }
   await page.evaluate(() => window.AA.openJournal('quests'));
@@ -707,7 +739,7 @@ const CHROME_CANDIDATES = [
   await page.evaluate(() => window.AA.finishDerby());
   await until(() => /Daily Derby/.test(document.getElementById('sheet').innerText), 2500);
   const derbyEnd = await page.evaluate(() => ({ modal: document.getElementById('sheet').className, plays: window.AA.state.derby.plays, best: window.AA.state.derby.bestScore }));
-  await page.evaluate(() => window.AA.closeModal());
+  await closeAllModals();
   await page.evaluate(() => {
     window.__origFetchDerbyBoard = window.Cloud.fetchDerbyBoard;
     window.Cloud.fetchDerbyBoard = async () => [{ name: 'TestAngler', score: 777, fish: 5 }];
@@ -717,7 +749,8 @@ const CHROME_CANDIDATES = [
   await page.click('[data-derby-refresh]');
   await new Promise(r => setTimeout(r, 300));
   const boardInfo = await page.evaluate(() => ({ rows: document.querySelectorAll('.derby-row').length, text: (document.querySelector('.derby-rows') || {}).innerText || '' }));
-  await page.evaluate(() => { window.Cloud.fetchDerbyBoard = window.__origFetchDerbyBoard; window.AA.closeModal(); });
+  await page.evaluate(() => { window.Cloud.fetchDerbyBoard = window.__origFetchDerbyBoard; });
+  await closeAllModals();
 
   // Crab pots: set, ready, collect into result modal
   await page.evaluate(() => { window.AA.forceRealm('millpond'); window.AA.setSpot(0); window.AA.addCoins(120); window.AA.openJournal('creel'); });
@@ -731,7 +764,7 @@ const CHROME_CANDIDATES = [
   if (trapReady) await page.click('[data-collect-trap]');
   await until(() => window.AA.mode === 'result', 3000);
   const trapResult = await page.evaluate(() => ({ traps: window.AA.traps, modal: document.getElementById('sheet').className }));
-  await page.evaluate(() => window.AA.closeModal());
+  await closeAllModals();
   await new Promise(r => setTimeout(r, 150));
 
   // Tank nursery roe: day wrap breeds roe, collect converts to coins
@@ -744,7 +777,7 @@ const CHROME_CANDIDATES = [
   await page.click('[data-collect-roe]');
   await new Promise(r => setTimeout(r, 220));
   const roeInfo = await page.evaluate(() => ({ roe: window.AA.state.tankRoe, coins: window.AA.state.coins }));
-  await page.evaluate(() => window.AA.closeModal());
+  await closeAllModals();
 
   // Cooking + technique selector in shop
   await page.evaluate(() => {
@@ -759,7 +792,8 @@ const CHROME_CANDIDATES = [
   await page.click('[data-style-skill="snap"]');
   await new Promise(r => setTimeout(r, 220));
   const cookInfo = await page.evaluate(() => ({ chum: window.AA.state.buffs.chum, style: window.AA.state.styleSkill, creel: window.AA.state.creel.length }));
-  await page.evaluate(() => { window.AA.state.styleSkill = 'balanced'; window.AA.closeModal(); });
+  await page.evaluate(() => { window.AA.state.styleSkill = 'balanced'; });
+  await closeAllModals();
   const seasonInfo = await page.evaluate(() => ({ season: window.AA.season.split('|')[0], value: window.AA.season }));
 
   if (!(lureWait.trawling > 0 && lureHeat > 0.3 && trawlInfo.hasBonus && trawlInfo.text &&
@@ -775,6 +809,7 @@ const CHROME_CANDIDATES = [
     throw new Error('EXTRAS FAILED: ' + JSON.stringify({ lureWait, lureHeat, trawlInfo, iceInfo, journalExtras, order, orderClaimed, derbyStart, derbyMid, derbyEnd, boardInfo, trapSet, trapReady, trapResult, roeGain, roeInfo, coinsBeforeRoe, shopExtras, cookInfo, seasonInfo }));
   }
   console.log('EXTRAS:', JSON.stringify({ lure: { wait: lureWait, heat: lureHeat, trawl: trawlInfo }, ice: iceInfo, journal: journalExtras, orderClaimed, derby: { start: derbyStart, mid: derbyMid, end: derbyEnd }, board: boardInfo, trap: { set: trapSet, ready: trapReady, result: trapResult }, roe: { gain: roeGain, info: roeInfo }, shop: { extras: shopExtras, cook: cookInfo }, season: seasonInfo }));
+  await closeAllModals();
 
   // --- atlas lore selection + zone travel animation ---
   await page.evaluate(() => { window.AA.forceLevel(40); window.AA.openModal('atlas'); });
