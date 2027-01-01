@@ -618,12 +618,200 @@
   };
 
   /* ==========================================================
+     8. HARPOON MARK (aim & strike the darting fish)
+     ========================================================== */
+  function AimMini(cfg) {
+    this.d = cfg.d; this.tier = cfg.tier; this.sp = cfg.sp;
+    this.need = cfg.tier >= 2 ? 4 : 3;
+    this.maxMiss = 3;
+    this.hits = 0; this.misses = 0;
+    this.time = 0; this.limit = 24;
+    this.lockT = 0; this.flash = 0; this.flashCol = COL.gold;
+    this.area = { x0: 90, x1: 422, y0: 54, y1: 136 };
+    this.fishX = 256; this.fishY = 95;
+    this.tx = 256; this.ty = 95;
+    this.nextT = 0.5;
+    this.px = 256; this.py = 95;
+    this.hitR = clamp(66 - 14 * this.d, 38, 58);
+    this.speed = 150 + 95 * Math.min(this.d, 1.8);
+    this.finished = false; this.won = false;
+    this.progress = 0;
+
+    this.view = new Container();
+    this.fish = new Sprite(Art.getFishTexture(cfg.sp));
+    this.fish.anchor.set(0.5);
+    this.fish.scale.set(0.27);
+    this.view.addChild(this.fish);
+    this.g = new Graphics();
+    this.view.addChild(this.g);
+    this.prompt = mkText('AIM & CLICK / TAP the fish — ' + this.need + ' clean strikes, 3 misses fail', 12, COL.dim, 'normal', 256, 174);
+    this.view.addChild(this.prompt);
+    this._pickTarget(true);
+    this.fishX = this.tx; this.fishY = this.ty;
+  }
+  AimMini.prototype._pickTarget = function (initial) {
+    const A = this.area;
+    for (let i = 0; i < 18; i++) {
+      const x = A.x0 + Math.random() * (A.x1 - A.x0);
+      const y = A.y0 + Math.random() * (A.y1 - A.y0);
+      if (initial || Math.hypot(x - this.fishX, y - this.fishY) > 110) { this.tx = x; this.ty = y; return; }
+    }
+  };
+  AimMini.prototype.update = function (dt) {
+    if (this.finished) return;
+    this.time += dt;
+    this.lockT = Math.max(0, this.lockT - dt);
+    this.flash = Math.max(0, this.flash - dt * 4);
+    this.nextT -= dt;
+    if (this.nextT <= 0) {
+      this.nextT = (0.55 + Math.random() * 0.55) * (1.25 - 0.3 * Math.min(this.d, 1.8));
+      this._pickTarget(false);
+    }
+    const dx = this.tx - this.fishX, dy = this.ty - this.fishY;
+    const dist = Math.hypot(dx, dy);
+    const step = this.speed * dt;
+    if (dist <= step) { this.fishX = this.tx; this.fishY = this.ty; }
+    else { this.fishX += dx / dist * step; this.fishY += dy / dist * step; }
+    if (this.time >= this.limit) finish(this, false);
+    this.progress = clamp(this.hits / this.need, 0, 1);
+    this.draw();
+  };
+  AimMini.prototype.strike = function () {
+    if (this.finished || this.lockT > 0) return;
+    if (Math.hypot(this.px - this.fishX, this.py - this.fishY) <= this.hitR) {
+      this.hits++; this.flash = 1; this.flashCol = COL.green;
+      Sound.play('hit');
+      if (this.hits >= this.need) { this.progress = 1; finish(this, true); this.draw(); return; }
+      this._pickTarget(false); this.nextT = 0.5; this.lockT = 0.12;
+    } else {
+      this.misses++; this.flash = 1; this.flashCol = COL.red;
+      Sound.play('miss');
+      this._pickTarget(false);
+      if (this.misses >= this.maxMiss) { finish(this, false); this.draw(); return; }
+      this.lockT = 0.28;
+    }
+    this.progress = clamp(this.hits / this.need, 0, 1);
+    this.draw();
+  };
+  AimMini.prototype.pointer = function (type, x, y) {
+    if (type === 'move' || type === 'down') {
+      this.px = clamp(x, 8, 504); this.py = clamp(y, 8, 180);
+    }
+    if (type === 'down') this.strike();
+  };
+  AimMini.prototype.key = function () { };
+  AimMini.prototype.draw = function () {
+    const g = this.g; g.clear();
+    for (let i = 0; i < this.need; i++) {
+      const px = 256 - (this.need - 1) * 11 + i * 22;
+      g.circle(px, 11, 4.5).fill({ color: i < this.hits ? COL.green : 0x26374d });
+    }
+    for (let i = 0; i < this.maxMiss; i++) {
+      g.circle(22 + i * 12, 11, 3.5).fill({ color: i < this.misses ? COL.red : 0x26374d });
+    }
+    g.roundRect(62, 32, 388, 120, 16).stroke({ width: 1.5, color: COL.trackLine, alpha: 0.9 });
+    // fish
+    const fx = this.fishX, fy = this.fishY;
+    this.fish.position.set(fx, fy);
+    this.fish.rotation = Math.sin(this.time * 5 + fx * 0.01) * 0.08;
+    this.fish.scale.x = (this.tx >= this.fishX ? 1 : -1) * 0.27;
+    // reticle
+    const rx = this.px, ry = this.py;
+    const near = Math.hypot(rx - fx, ry - fy) <= this.hitR;
+    const rc = this.lockT > 0 ? COL.dim : (near ? COL.green : COL.cyan);
+    g.circle(rx, ry, 15).stroke({ width: 2, color: rc, alpha: 0.9 });
+    g.circle(rx, ry, 25).stroke({ width: 1.2, color: rc, alpha: 0.35 });
+    g.moveTo(rx - 21, ry).lineTo(rx - 9, ry); g.moveTo(rx + 9, ry).lineTo(rx + 21, ry);
+    g.moveTo(rx, ry - 21).lineTo(rx, ry - 9); g.moveTo(rx, ry + 9).lineTo(rx, ry + 21);
+    g.stroke({ width: 2, color: rc, alpha: 0.9 });
+    if (this.flash > 0) {
+      g.circle(fx, fy, 26 + 22 * (1 - this.flash)).stroke({ width: 4, color: this.flashCol, alpha: this.flash * 0.7 });
+    }
+  };
+
+  /* ==========================================================
+     9. LINE TUG (push left/right to keep the fish centred)
+     ========================================================== */
+  function TugMini(cfg) {
+    this.d = cfg.d; this.tier = cfg.tier; this.sp = cfg.sp;
+    this.pos = 0; this.push = 0; this.fishPull = 0;
+    this.progress = 0.15; this.time = 0; this.limit = 28;
+    this.seed = Math.random() * 6.28;
+    this.seed2 = Math.random() * 6.28;
+    this.fs = 0.7 + 0.35 * Math.min(this.d, 1.8);
+    this.ps = 1.25;
+    this.flash = 0; this.flashCol = COL.gold;
+    this.finished = false; this.won = false;
+    this.half = 196;
+
+    this.view = new Container();
+    this.g = new Graphics();
+    this.view.addChild(this.g);
+    this.fish = new Sprite(Art.getFishTexture(cfg.sp));
+    this.fish.anchor.set(0.5);
+    this.fish.scale.set(0.17);
+    this.view.addChild(this.fish);
+    this.arrowL = mkText('\u25C0', 15, COL.red, 'bold', 38, 92);
+    this.arrowR = mkText('\u25B6', 15, COL.red, 'bold', 474, 92);
+    this.view.addChild(this.arrowL); this.view.addChild(this.arrowR);
+    this.prompt = mkText('MOVE POINTER LEFT / RIGHT to keep the fish in the centre zone', 12, COL.dim, 'normal', 256, 172);
+    this.view.addChild(this.prompt);
+  }
+  TugMini.prototype.update = function (dt) {
+    if (this.finished) return;
+    this.time += dt;
+    this.flash = Math.max(0, this.flash - dt * 4);
+    const w = 0.95 + 0.3 * Math.min(this.d, 1.8);
+    this.fishPull = clamp(Math.sin(this.time * w + this.seed) + 0.55 * Math.sin(this.time * 1.9 + this.seed2), -1, 1);
+    this.pos += (this.fishPull * this.fs - this.push * this.ps) * dt;
+    if (this.pos > 1) this.pos = 1; else if (this.pos < -1) this.pos = -1;
+    const centered = Math.abs(this.pos) <= 0.45;
+    if (centered) this.progress += dt * 0.30; else this.progress -= dt * 0.14;
+    if (Math.abs(this.pos) >= 0.995) { this.flash = 1; this.flashCol = COL.red; Sound.play('snap'); finish(this, false); }
+    else if (this.progress >= 1) { this.progress = 1; finish(this, true); }
+    else if (this.progress <= 0) { this.progress = 0; finish(this, false); }
+    else if (this.time >= this.limit) finish(this, false);
+    this.progress = clamp(this.progress, 0, 1);
+    this.draw();
+  };
+  TugMini.prototype.pointer = function (type, x) {
+    if (type === 'move' || type === 'down' || type === 'up') {
+      this.push = clamp((x - 256) / 140, -1, 1);
+    }
+  };
+  TugMini.prototype.key = function () { };
+  TugMini.prototype.draw = function () {
+    const g = this.g; g.clear();
+    drawBar(g, 30, 12, 452, 10, this.progress, COL.cyan, COL.panel);
+    const x0 = 60, x1 = 452, cx = 256, half = this.half;
+    g.roundRect(x0, 58, x1 - x0, 66, 16).fill({ color: COL.track, alpha: 0.94 });
+    g.roundRect(x0, 58, x1 - x0, 66, 16).stroke({ width: 2, color: COL.trackLine, alpha: 1 });
+    // safe centre zone (|pos| <= 0.45)
+    const sw = 0.45 * half;
+    g.roundRect(cx - sw, 63, sw * 2, 56, 12).fill({ color: COL.green, alpha: 0.16 });
+    g.roundRect(cx - sw, 63, sw * 2, 56, 12).stroke({ width: 2, color: COL.green, alpha: 0.8 });
+    g.moveTo(cx, 66).lineTo(cx, 116).stroke({ width: 1.5, color: COL.dim, alpha: 0.3 });
+    const mx = cx + this.pos * half;
+    g.moveTo(cx, 91).lineTo(mx, 91).stroke({ width: 3, color: this.pos > 0 ? COL.red : COL.cyan, alpha: 0.55 });
+    g.circle(mx, 91, 22).stroke({ width: 2.5, color: Math.abs(this.pos) > 0.75 ? COL.red : COL.gold, alpha: 0.9 });
+    this.fish.position.set(mx, 91);
+    this.fish.scale.x = (this.fishPull >= 0 ? 1 : -1) * 0.17;
+    // player's push indicator below the track
+    const px = cx + this.push * half;
+    g.poly([px - 8, 140, px + 8, 140, px, 130]).fill({ color: COL.cyan, alpha: 0.9 });
+    g.moveTo(px, 140).lineTo(px, 146).stroke({ width: 3, color: COL.cyan, alpha: 0.8 });
+    this.arrowL.alpha = this.fishPull < -0.2 ? 0.9 : 0.22;
+    this.arrowR.alpha = this.fishPull > 0.2 ? 0.9 : 0.22;
+    if (this.flash > 0) g.roundRect(60, 58, 392, 66, 16).stroke({ width: 4, color: this.flashCol, alpha: this.flash * 0.6 });
+  };
+
+  /* ==========================================================
      7. LEGENDARY DUEL (multi-phase)
      ========================================================== */
   function DuelMini(cfg) {
     this.cfg = cfg; this.tier = cfg.tier;
     const count = cfg.tier >= 4 ? 3 : 2;
-    const pool = ['tap', 'mash', 'bar', 'tension', 'rhythm', 'trace'];
+    const pool = ['tap', 'mash', 'bar', 'tension', 'rhythm', 'trace', 'aim', 'tug'];
     const R = Art.mulberry32(Art.hashStr(cfg.sp.id + '-duel'));
     for (let i = pool.length - 1; i > 0; i--) {
       const j = Math.floor(R() * (i + 1));
@@ -723,6 +911,8 @@
     cfg.tier = cfg.tier || 0;
     switch (style) {
       case 'mash': return new MashMini(cfg);
+      case 'aim': return new AimMini(cfg);
+      case 'tug': return new TugMini(cfg);
       case 'bar': return new BarMini(cfg);
       case 'tension': return new TensionMini(cfg);
       case 'rhythm': return new RhythmMini(cfg);

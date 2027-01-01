@@ -76,7 +76,7 @@ const CHROME_CANDIDATES = [
   const miniRes = await page.evaluate(() => {
     const out = {};
     const D = window.GAME_DATA;
-    const spFor = { tap: 'minnow', mash: 'bluegill', bar: 'dace', tension: 'carp', rhythm: 'pickerel', trace: 'obsidian', duel: 'grandfather' };
+    const spFor = { tap: 'minnow', mash: 'bluegill', bar: 'dace', aim: 'mudcrab', tension: 'carp', rhythm: 'pickerel', tug: 'mireking', trace: 'obsidian', duel: 'grandfather' };
     // Pointer-only bot: every minigame must be winnable with touch / mouse alone.
     function stepInput(m, style) {
       switch (style) {
@@ -89,9 +89,17 @@ const CHROME_CANDIDATES = [
         case 'bar':
           m.pointer('move', m.track.x + m.fx * m.track.w, 0);
           break;
+        case 'aim':
+          if (m.lockT <= 0) m.pointer('down', m.fishX, m.fishY);
+          break;
         case 'tension':
           if (m.t > m.hi - 0.03) m.pointer('up'); else if (m.t < m.lo + 0.07) m.pointer('down');
           break;
+        case 'tug': {
+          const push = Math.max(-1, Math.min(1, m.fishPull * m.fs / m.ps));
+          m.pointer('move', 256 + push * 140, 96);
+          break;
+        }
         case 'rhythm':
           if (m.gap <= 0 && Math.abs(m.t - m.TT) <= m.tol * 0.5) {
             const c = m.buttonCenter(m.beats[m.idx]);
@@ -146,7 +154,7 @@ const CHROME_CANDIDATES = [
     } catch (e) { out.mashSnap = { error: e.stack || String(e) }; }
     // random-input robustness: must never throw or hang
     try {
-      for (const style of ['tap', 'mash', 'bar', 'tension', 'rhythm', 'trace', 'duel']) {
+      for (const style of ['tap', 'mash', 'bar', 'aim', 'tension', 'rhythm', 'tug', 'trace', 'duel']) {
         const sp = D.SPECIES_BY_ID[spFor[style]];
         for (let trial = 0; trial < 3; trial++) {
           const m = window.Minigames.create(style, { d: 1.75, tier: 4, sp });
@@ -231,7 +239,9 @@ const CHROME_CANDIDATES = [
     ['whisperwood', 'pickerel', '11-fight-rhythm.png'],
     ['emberfall', 'obsidian', '12-fight-trace.png'],
     ['millpond', 'grandfather', '13-fight-duel.png'],
-    ['dreamlock', 'waking', '14-fight-mythic.png']
+    ['dreamlock', 'waking', '14-fight-mythic.png'],
+    ['brackwater', 'mudcrab', '16-fight-aim.png'],
+    ['brackwater', 'mireking', '17-fight-tug.png']
   ];
   for (const [realmId, spId, file] of fights) {
     await page.evaluate((realmId, spId) => {
@@ -251,7 +261,7 @@ const CHROME_CANDIDATES = [
   }
 
   // --- realm screenshots ---
-  const realmIds = ['millpond', 'coralwake', 'emberfall', 'hoarfrost', 'whisperwood', 'skyward', 'styx', 'astral', 'dreamlock'];
+  const realmIds = ['millpond', 'coralwake', 'brackwater', 'emberfall', 'mycelium', 'hoarfrost', 'whisperwood', 'skyward', 'foundry', 'styx', 'astral', 'dreamlock'];
   await page.evaluate(() => { window.AA.forceLevel(40); window.AA.forceRealm('millpond'); });
   for (const r of realmIds) {
     await page.evaluate(id => window.AA.forceRealm(id), r);

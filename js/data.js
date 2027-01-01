@@ -1,6 +1,6 @@
 /* ============================================================
    ANGLER'S ATLAS — data.js
-   Realms, baits, rods, and 63 fish across 9 worlds.
+   Realms, baits, rods, and 84 fish across 12 worlds.
    ============================================================ */
 (function () {
   'use strict';
@@ -18,8 +18,10 @@
     tap:     { id: 'tap',     name: 'Snap Strike',    level: 1,  blurb: 'Click when the shrinking ring meets the core.' },
     mash:    { id: 'mash',    name: 'The Haul',       level: 1,  blurb: 'Mash to haul it in — stop when it thrashes, or the red line-strain bar fills and snaps.' },
     bar:     { id: 'bar',     name: 'Starweave Bar',  level: 2,  blurb: 'Keep the fish inside your glowing zone.' },
+    aim:     { id: 'aim',     name: 'Harpoon Mark',   level: 3,  blurb: 'Aim and tap/click the darting fish for clean strikes. Three misses and it bolsters.' },
     tension: { id: 'tension', name: 'Line Tension',   level: 4,  blurb: 'Hold to reel inside the green band. Snap and it is gone.' },
     rhythm:  { id: 'rhythm',  name: 'Song of the Catch', level: 6, blurb: 'Tap the matching button (or press ← / → / SPACE) as the ring closes on the core.' },
+    tug:     { id: 'tug',     name: 'Line Tug',       level: 8,  blurb: 'Move left/right to keep the fish inside the centre zone as it pulls.' },
     trace:   { id: 'trace',   name: 'Current Trace',  level: 9,  blurb: 'Ride the glowing bead along the living current.' },
     duel:    { id: 'duel',    name: 'Legendary Duel', level: 12, blurb: 'Several trials in a row. Only for legends.' }
   };
@@ -29,18 +31,22 @@
     { id: 'fiber',     name: 'Fiberglass Rod', cost: 180,  level: 1,  ease: 0.25, quality: 0.15, luck: 0.15, desc: 'Forgiving bend. Good for learning the rhythm of a fight.' },
     { id: 'runewood',  name: 'Runewood Rod',  cost: 750,  level: 5,  ease: 0.5,  quality: 0.3,  luck: 0.35, desc: 'Carved with patient runes that calm a thrashing line.' },
     { id: 'abyssal',   name: 'Abyssal Rod',   cost: 2400, level: 10, ease: 0.8,  quality: 0.45, luck: 0.6,  desc: 'Pressure-forged in the deep. Bends without breaking.' },
-    { id: 'celestial', name: 'Celestial Rod', cost: 7500, level: 18, ease: 1.1,  quality: 0.6,  luck: 1.0,  desc: 'Strung with starlight. Fish seem to want to be caught by it.' }
+    { id: 'celestial', name: 'Celestial Rod', cost: 7500, level: 18, ease: 1.1,  quality: 0.6,  luck: 1.0,  desc: 'Strung with starlight. Fish seem to want to be caught by it.' },
+    { id: 'aeon',      name: 'Aeon Rod',      cost: 16000, level: 26, ease: 1.35, quality: 0.75, luck: 1.25, desc: 'Woven from moments that never happened. The fish practically jump on deck.' }
   ];
 
   const BAITS = [
     { id: 'worm',   name: 'Earthworm',   cost: 0,    level: 1,  color: '#c98a5a', desc: 'Wriggly, reliable, beloved by pond fish. Home of the millpond.' },
     { id: 'grub',   name: 'Red Grub',    cost: 60,   level: 1,  color: '#e0605a', desc: 'Fat and juicy. Predators and pond lunkers love it.' },
     { id: 'shrimp', name: 'Reef Shrimp', cost: 180,  level: 1,  color: '#ff9e7a', desc: 'The coral shallows cannot resist a fresh shrimp.' },
+    { id: 'mud',    name: 'Mire Leech',  cost: 90,   level: 2,  color: '#9a7a52', desc: 'A wriggling leech from the marsh mud. Brackwater fish cannot say no.' },
     { id: 'glow',   name: 'Glowbug',     cost: 420,  level: 2,  color: '#7ff0d0', desc: 'Bioluminescent. Draws out deep, strange things everywhere.' },
     { id: 'ember',  name: 'Cinderfly',   cost: 800,  level: 4,  color: '#ff9a3c', desc: 'Hatches in lava vents. Smells faintly of sulfur.' },
+    { id: 'spore',  name: 'Glowcap Spore', cost: 1000, level: 6, color: '#c8ff8a', desc: 'Luminous puffball dust. Lights up the cavern lake.' },
     { id: 'frost',  name: 'Frostmite',   cost: 1200, level: 7,  color: '#a8e8ff', desc: 'A snowflake with legs. Chills the water around it.' },
     { id: 'petal',  name: 'Moonpetal',   cost: 1700, level: 10, color: '#ffc8f0', desc: 'Petal of a flower that only blooms in the Whisperwood fen.' },
     { id: 'storm',  name: 'Stormmoth',   cost: 2300, level: 13, color: '#ffe37a', desc: 'Pollen crackles with static between the clouds.' },
+    { id: 'oil',    name: 'Oil Beetle',  cost: 2800, level: 15, color: '#ffb347', desc: 'Crunchy, greasy, and irresistible to anything with gears in its blood.' },
     { id: 'soul',   name: 'Soul Mote',   cost: 3200, level: 16, color: '#8ef0ff', desc: 'A memory of warmth. The dead river accepts it.' },
     { id: 'star',   name: 'Star-Crumb',  cost: 4500, level: 19, color: '#ffe066', desc: 'A crumb from a collapsing star. Things from beyond come for it.' },
     { id: 'dream',  name: 'Dreamsilk',   cost: 6200, level: 23, color: '#b9a8ff', desc: 'Spun from a sleeper\'s last thought.' },
@@ -63,11 +69,25 @@
       weather: { type: 'rise', area: 'water', colors: ['#d6fbff', '#ffd0f0', '#ffffff'], count: 30 }
     },
     {
+      id: 'brackwater', name: 'Brackwater Marsh', tag: 'Tidal Estuary', level: 2, motif: 'marsh',
+      baits: ['mud', 'glow'],
+      desc: 'Where the river meets the sea in a tangle of roots and mist. Things here breathe mud and patience.',
+      pal: { skyA: '#1f3438', skyB: '#c8bd8e', waterA: '#4d7e62', waterB: '#2b5044', waterC: '#0d1f1a', accent: '#e0f2a8', glow: '#c8ffd4', far: '#263b34', near: '#12211c' },
+      weather: { type: 'drift', area: 'all', colors: ['#e0f2a8', '#c8ffd4', '#fff6d8'], count: 28 }
+    },
+    {
       id: 'emberfall', name: 'Emberfall Caldera', tag: 'Volcanic Rift', level: 4, motif: 'volcano',
       baits: ['ember', 'grub'],
       desc: 'A caldera lake lit from below by slow fire. The water is warm enough to breathe.',
       pal: { skyA: '#180912', skyB: '#7a2418', waterA: '#8a2a14', waterB: '#3a1010', waterC: '#14060a', accent: '#ffb347', glow: '#ff6a2a', far: '#240a0c', near: '#100608' },
       weather: { type: 'rise', area: 'all', colors: ['#ffb347', '#ff5a2a', '#ffe9a8'], count: 40 }
+    },
+    {
+      id: 'mycelium', name: 'Mycelium Deeps', tag: 'Fungal Cavern', level: 6, motif: 'cave',
+      baits: ['spore', 'glow'],
+      desc: 'A cavern lake lit by a forest of glowing mushrooms. Every drip echoes twice.',
+      pal: { skyA: '#070b16', skyB: '#1a2a3e', waterA: '#2b5f6e', waterB: '#132c3c', waterC: '#040a12', accent: '#8affd0', glow: '#c88aff', far: '#141d2e', near: '#080d16' },
+      weather: { type: 'drift', area: 'all', colors: ['#8affd0', '#c88aff', '#ffe9a8'], count: 36 }
     },
     {
       id: 'hoarfrost', name: 'Hoarfrost Reach', tag: 'Glacial Fjord', level: 7, motif: 'ice',
@@ -89,6 +109,13 @@
       desc: 'Above the last mountain lies a sea made of clouds. It has tides. And teeth.',
       pal: { skyA: '#1a5a9a', skyB: '#ffd9a8', waterA: '#8ad4ee', waterB: '#3a8ab8', waterC: '#16385a', accent: '#ffe37a', glow: '#ffffff', far: '#2a5a7a', near: '#173350' },
       weather: { type: 'drift', area: 'all', colors: ['#ffffff', '#ffe9a8', '#bfe8ff'], count: 22 }
+    },
+    {
+      id: 'foundry', name: 'Clockwork Foundry', tag: 'Flooded Machine-Works', level: 15, motif: 'clockwork',
+      baits: ['oil', 'glow'],
+      desc: 'A brass foundry built over a flooded machine-works. The water tastes of iron and lightning.',
+      pal: { skyA: '#161018', skyB: '#7a3f24', waterA: '#3a5a68', waterB: '#1d3442', waterC: '#081018', accent: '#ffd166', glow: '#ff9a3c', far: '#2a1c16', near: '#120d0b' },
+      weather: { type: 'rise', area: 'all', colors: ['#ffb347', '#ffd166', '#8af0ff'], count: 36 }
     },
     {
       id: 'styx', name: 'The Styx', tag: 'Mythic Underworld', level: 16, motif: 'underworld',
@@ -164,6 +191,29 @@
       ['#120a2e', '#3c2a7a', '#c9b3ff', '#7bffdf'], ['glow', 'tentacles', 'runes', 'crown', 'stars'],
       'A sunken god-idol that turned out to be breathing.'),
 
+    /* ---------------- Brackwater Marsh ---------------- */
+    S('mudminnow', 'Mire Minnow', 'brackwater', 0, 'tap', 'shallow', 'mud', 6, 14, 12, 12, 'fish',
+      ['#2a3a2a', '#5a7a4a', '#d0e0a0', '#ffd166'], ['scales', 'spots'],
+      'Skims the muddy surface in nervous silver-green ripples.'),
+    S('mudskipper', 'Mudskipper Bully', 'brackwater', 0, 'mash', 'shallow', 'glow', 12, 28, 18, 14, 'fish',
+      ['#3a3a20', '#7a7a3a', '#e0d090', '#ff8a3c'], ['finCrest', 'spots', 'barbels'],
+      'Walks on its fins when the water gets boring. Bites anything that moves.'),
+    S('gar', 'Brackwater Gar', 'brackwater', 1, 'bar', 'mid', 'mud', 45, 110, 48, 24, 'longfish',
+      ['#1e3a2e', '#3f7a5a', '#c8e8b0', '#ffd23c'], ['teeth', 'spots', 'spinyFin'],
+      'A patient ambush hunter that hangs motionless among the reeds.'),
+    S('mudcrab', 'Snapping Mudcrab', 'brackwater', 1, 'aim', 'mid', 'glow', 15, 35, 60, 28, 'crab',
+      ['#3a2a1e', '#8a5a3a', '#e0b080', '#ffd166'], ['spikes', 'glow'],
+      'Pinches first and asks questions never.'),
+    S('bogserpent', 'Bog Constrictor', 'brackwater', 2, 'tension', 'deep', 'glow', 120, 260, 240, 70, 'serpent',
+      ['#1a2e1e', '#3f6a3a', '#b8e08a', '#c8ff8a'], ['scales', 'stripes', 'moss', 'glow', 'teeth'],
+      'The marsh\'s oldest knot. It uncoils only for the patient.'),
+    S('mireking', 'The Mirefather', 'brackwater', 3, 'tug', 'deep', 'mud', 180, 360, 1250, 270, 'fish',
+      ['#2a2418', '#5a4a2a', '#c8a86a', '#b8ff8a'], ['barbels', 'moss', 'crown', 'runes', 'glow', 'scales'],
+      'A catfish as old as the tide line, wearing the whole marsh like a crown.'),
+    S('willowisp', 'Will-o\'-the-Mire', 'brackwater', 4, 'duel', 'deep', 'spirit', 230, 460, 4600, 440, 'jelly',
+      ['#0f1e18', '#2a4a3a', '#c8ffd8', '#ffe066'], ['ghost', 'glow', 'tentacles', 'stars', 'crown', 'runes'],
+      'A lantern-light that lures anglers off the path. It is fishing for you.'),
+
     /* ---------------- 3. Emberfall Caldera ---------------- */
     S('cinderfry', 'Cinder Fry', 'emberfall', 0, 'tap', 'shallow', 'ember', 6, 16, 22, 16, 'fish',
       ['#2a1410', '#7a2a12', '#ffb347', '#ffe066'], ['magma', 'glow'],
@@ -186,6 +236,29 @@
     S('unquenched', 'The Unquenched', 'emberfall', 4, 'duel', 'deep', 'spirit', 240, 480, 5600, 480, 'serpent',
       ['#1a0508', '#6b0f1a', '#ff5a1f', '#ffe9a8'], ['flame', 'horns', 'runes', 'stars', 'crown', 'magma', 'teeth'],
       'A furnace with fins. Scholars believe the caldera is just its open mouth.'),
+
+    /* ---------------- Mycelium Deeps ---------------- */
+    S('sporefry', 'Sporefry', 'mycelium', 0, 'tap', 'shallow', 'spore', 5, 12, 38, 20, 'fish',
+      ['#1a2a3a', '#2a7a6a', '#c8ffe0', '#c88aff'], ['glow', 'spots'],
+      'A drifting spore that decided to grow fins.'),
+    S('capcrawler', 'Glowcap Snailfish', 'mycelium', 0, 'mash', 'shallow', 'glow', 14, 34, 44, 22, 'fish',
+      ['#2a1a3a', '#6a3a8a', '#e0c8ff', '#8affd0'], ['scales', 'spinyFin', 'glow'],
+      'Wears a cap of luminous fungus like a tiny hat.'),
+    S('caveeel', 'Pale Cave Eel', 'mycelium', 1, 'tension', 'mid', 'spore', 50, 120, 120, 40, 'eel',
+      ['#1a2430', '#4a6a8a', '#d0e8ff', '#8affd0'], ['ghost', 'glow', 'teeth'],
+      'Eyeless, patient, and very aware of your line.'),
+    S('salamander', 'Gloom Salamander', 'mycelium', 1, 'bar', 'mid', 'glow', 22, 52, 135, 44, 'fish',
+      ['#2a2a3a', '#5a6a9a', '#c8d8ff', '#c88aff'], ['crystals', 'glow', 'runes'],
+      'Its crystal spine refracts lantern light into small constellations.'),
+    S('mycolord', 'The Spore-Crowned', 'mycelium', 2, 'rhythm', 'deep', 'glow', 110, 240, 420, 95, 'serpent',
+      ['#12231c', '#2e5a3a', '#c8ff9a', '#c88aff'], ['glow', 'moss', 'crown', 'runes', 'spots'],
+      'The colony\'s voice. It hums in a key your teeth can feel.'),
+    S('mother', 'The Mycelium Mother', 'mycelium', 3, 'tug', 'deep', 'spore', 300, 600, 2200, 360, 'jelly',
+      ['#0e1a16', '#2a4a3e', '#c8ffd8', '#ffe066'], ['tentacles', 'glow', 'crown', 'stars', 'runes', 'moss'],
+      'A single organism the size of a lake, wearing a mushroom forest as a lure.'),
+    S('hollow', 'The Hollow Choir', 'mycelium', 4, 'duel', 'deep', 'spirit', 220, 480, 6500, 540, 'squid',
+      ['#0a0c18', '#262a4a', '#c8c8ff', '#8affd0'], ['tentacles', 'glow', 'runes', 'stars', 'teeth', 'crown'],
+      'Every drip in the cavern is one of its voices. Listen closely and you will hear your own.'),
 
     /* ---------------- 4. Hoarfrost Reach ---------------- */
     S('icefry', 'Frostmite Smelt', 'hoarfrost', 0, 'tap', 'shallow', 'frost', 7, 18, 34, 20, 'fish',
@@ -255,6 +328,29 @@
     S('heaven', 'The Unblinking Eye', 'skyward', 4, 'duel', 'deep', 'spirit', 300, 650, 8200, 600, 'ray',
       ['#1a1025', '#5a2a7a', '#ffd9a8', '#ffe066'], ['wings', 'glow', 'runes', 'crown', 'stars', 'teeth'],
       'An eye in the ceiling of the sky. When it blinks, thunder.'),
+
+    /* ---------------- Clockwork Foundry ---------------- */
+    S('rivet', 'Rivet Minnow', 'foundry', 0, 'tap', 'shallow', 'oil', 6, 15, 70, 30, 'fish',
+      ['#2a2a2e', '#6a6a72', '#d8d8e0', '#ffb347'], ['scales', 'spots', 'runes'],
+      'A bolt with ambitions. Schools around the warm outflow pipes.'),
+    S('pipefish', 'Pipefish Prowler', 'foundry', 0, 'mash', 'shallow', 'glow', 18, 42, 80, 34, 'longfish',
+      ['#2a3036', '#5a7a8a', '#c8e0e8', '#ffb347'], ['stripes', 'spinyFin', 'glow'],
+      'Slips through the outflow pipes and steals whatever the machines drop.'),
+    S('ironjaw', 'Ironjaw Gar', 'foundry', 1, 'tension', 'mid', 'oil', 60, 140, 210, 56, 'longfish',
+      ['#24262c', '#4a5a6a', '#c8d0d8', '#ff8a3c'], ['teeth', 'spikes', 'runes', 'spinyFin'],
+      'Its scales ring like struck plate when it thrashes.'),
+    S('clockray', 'Clockwork Ray', 'foundry', 1, 'aim', 'mid', 'glow', 40, 95, 240, 60, 'ray',
+      ['#2a2018', '#8a6a3a', '#ffe0a8', '#8af0ff'], ['runes', 'stars', 'glow', 'wings'],
+      'A brass-and-glass ray that ticks when it turns.'),
+    S('coil', 'Coilback Serpent', 'foundry', 2, 'rhythm', 'deep', 'glow', 110, 240, 560, 120, 'serpent',
+      ['#1a1c24', '#3a4a6a', '#c8d8ff', '#ffd166'], ['scales', 'runes', 'glow', 'spinyFin', 'horns'],
+      'Every scale is a spring; every spring is wound tight.'),
+    S('engine', 'The Brass Leviathan', 'foundry', 3, 'tug', 'deep', 'oil', 320, 640, 3100, 420, 'whale',
+      ['#241c14', '#6a4a2a', '#e0c088', '#ffb347'], ['runes', 'crown', 'glow', 'scales', 'horns', 'stars'],
+      'The foundry\'s first machine, grown too fond of the water to ever stop swimming.'),
+    S('prime', 'THE PRIME MOVER', 'foundry', 4, 'duel', 'deep', 'spirit', 260, 560, 9000, 680, 'serpent',
+      ['#12100c', '#3a3020', '#ffe8b0', '#8af0ff'], ['runes', 'glow', 'stars', 'crown', 'teeth', 'horns', 'scales'],
+      'It turns the gears of the world. Catch it and everything stops for one perfect second.'),
 
     /* ---------------- 7. The Styx ---------------- */
     S('shade', 'Pale Shade', 'styx', 0, 'tap', 'shallow', 'soul', 10, 24, 70, 32, 'fish',
@@ -350,7 +446,7 @@
 
   const SHAPE_WEIGHT_K = {
     fish: 2.2e-5, longfish: 1.2e-5, eel: 2.5e-5, ray: 3.0e-5, jelly: 1.2e-5,
-    squid: 1.6e-5, serpent: 3.5e-5, whale: 4.5e-5, comet: 8.0e-6
+    squid: 1.6e-5, serpent: 3.5e-5, whale: 4.5e-5, comet: 8.0e-6, crab: 2.8e-5
   };
 
   const REALM_BY_ID = {};

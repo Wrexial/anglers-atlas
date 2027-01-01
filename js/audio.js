@@ -22,10 +22,13 @@
   const MUSIC = {
     millpond:     { root: 57, scale: 'pent',     wave: 'triangle', beat: 0.46, bright: 900 },
     coralwake:    { root: 60, scale: 'lydian',   wave: 'sine',     beat: 0.40, bright: 1500 },
+    brackwater:   { root: 53, scale: 'dorian',   wave: 'triangle', beat: 0.50, bright: 900 },
     emberfall:    { root: 45, scale: 'phrygian', wave: 'sawtooth', beat: 0.52, bright: 520 },
+    mycelium:     { root: 48, scale: 'lydian',   wave: 'sine',     beat: 0.56, bright: 1300 },
     hoarfrost:    { root: 62, scale: 'dorian',   wave: 'sine',     beat: 0.50, bright: 1700 },
     whisperwood:  { root: 55, scale: 'minor',    wave: 'triangle', beat: 0.55, bright: 1100 },
     skyward:      { root: 59, scale: 'lydian',   wave: 'sine',     beat: 0.38, bright: 1800 },
+    foundry:      { root: 47, scale: 'phrygian', wave: 'sawtooth', beat: 0.44, bright: 800 },
     styx:         { root: 43, scale: 'minor',    wave: 'sine',     beat: 0.62, bright: 700 },
     astral:       { root: 50, scale: 'whole',    wave: 'sine',     beat: 0.60, bright: 2000 },
     dreamlock:    { root: 52, scale: 'dorian',   wave: 'triangle', beat: 0.58, bright: 1400 }

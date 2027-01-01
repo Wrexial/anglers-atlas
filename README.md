@@ -2,7 +2,7 @@
 
 **Play online:** <https://anglers-atlas.netlify.app>
 
-A 2D fishing RPG rendered with **PixiJS 8**, with procedurally painted raster artwork and a procedural WebAudio soundtrack. Progress from a sunset millpond to the Dreamlock — catch all **63 species** across **9 realms** and complete the Compendium.
+A 2D fishing RPG rendered with **PixiJS 8**, with procedurally painted raster artwork and a procedural WebAudio soundtrack. Progress from a sunset millpond to the Dreamlock — catch all **84 species** across **12 realms** and complete the Compendium.
 
 ![Idle — Mossbank Millpond](shots/01-idle.png)
 
@@ -25,8 +25,10 @@ PixiJS is vendored at `vendor/pixi.min.js`, so the game runs offline with no ins
 | Snap Strike | Click / SPACE when the ring meets the core |
 | The Haul | Mash SPACE / click — **stop** while it thrashes |
 | Starweave Bar | Move the mouse to keep the fish in your glowing zone |
+| Harpoon Mark | Aim and click / tap the darting fish for clean strikes |
 | Line Tension | Hold to reel inside the green band; release before the red snaps the line |
 | Song of the Catch | Tap / click the on-screen ◀ ▶ ● buttons (or ← / A, → / D, SPACE) on the beat |
+| Line Tug | Move the pointer left / right to keep the fish inside the centre zone |
 | Current Trace | Move the mouse to stay on the glowing bead |
 | Legendary Duel | 2–3 of the above in a row |
 | Menus | ESC closes unlocked menus; `♪` toggles sound |
@@ -35,13 +37,13 @@ PixiJS is vendored at `vendor/pixi.min.js`, so the game runs offline with no ins
 
 ## What's in it
 
-- **9 realms**: Mossbank Millpond, Coralwake Shallows, Emberfall Caldera, Hoarfrost Reach, Whisperwood Fen, Skyward Reach, The Styx, Astral Expanse, The Dreamlock — each with its own painted scene, weather particles, generative music and 7 species.
+- **12 realms**: Mossbank Millpond, Coralwake Shallows, Brackwater Marsh, Emberfall Caldera, Mycelium Deeps, Hoarfrost Reach, Whisperwood Fen, Skyward Reach, Clockwork Foundry, The Styx, Astral Expanse, The Dreamlock — each with its own painted scene, weather particles, generative music and 7 species.
 - **5 tiers**: Common, Uncommon, Rare, Legendary, Mythic. New realms, techniques and rods unlock as you level; higher-tier fish also have minimum levels.
-- **63 hand-written species** across 9 body plans (fish, longfish, eel, serpent, ray, jelly, squid, whale, comet) and 20+ traits (scales, stripes, bioluminescence, magma veining, stars, runes, crystals, crowns, wings, icicles, flames, moss, tentacles, ghost trails…). Every sprite is painted to an offscreen canvas once and uploaded as a Pixi texture.
+- **84 hand-written species** across 10 body plans (fish, longfish, eel, serpent, ray, jelly, squid, whale, comet, crab) and 20+ traits (scales, stripes, bioluminescence, magma veining, stars, runes, crystals, crowns, wings, icicles, flames, moss, tentacles, ghost trails…). Every sprite is painted to an offscreen canvas once and uploaded as a Pixi texture.
 - **Targeting system**: cast distance picks depth (Shallows / Midwater / Deep) and bait picks affinity. Check the Compendium — it lists each fish's realm, depth, preferred bait, technique, size range and min level even before you catch it.
-- **7 minigame styles** whose difficulty scales with fish tier, realm, your level and your rod: Snap Strike, The Haul, Starweave Bar, Line Tension, Song of the Catch, Current Trace and the multi-phase Legendary Duel.
+- **9 minigame styles** whose difficulty scales with fish tier, realm, your level and your rod: Snap Strike, The Haul, Starweave Bar, Harpoon Mark, Line Tension, Song of the Catch, Line Tug, Current Trace and the multi-phase Legendary Duel.
 - **Size, weight, quality & variants**: 5 quality grades (Worn → Flawless) and 5 variants (Iridescent, Golden, Albino, Shadow). Every catch rolls length, weight, quality, variant, coin value and XP; personal records are tracked per species.
-- **5 rods** (fight ease, quality, luck) and **12 permanent bait unlocks** (including Spirit Bait, required by all mythics).
+- **6 rods** (fight ease, quality, luck) and **15 permanent bait unlocks** (including Mire Leech, Glowcap Spore, Oil Beetle and Spirit Bait, required by all mythics).
 - **Compendium** with progress bar, realm filters, silhouettes for uncaught fish, lore, hotspots and records. **World Atlas** to travel. **Tackle Shop** and **Help** included.
 
 ![Compendium](shots/03-compendium.png)
@@ -55,10 +57,10 @@ PixiJS is vendored at `vendor/pixi.min.js`, so the game runs offline with no ins
 index.html            stage, HUD and modal shells
 css/style.css         HUD, modals, shop, compendium, atlas styling
 vendor/pixi.min.js    PixiJS 8.24 (IIFE build, offline)
-js/data.js            realms, 63 species, rods, baits, tiers, styles
+js/data.js            realms, 84 species, rods, baits, tiers, styles
 js/audio.js           WebAudio synth: SFX + generative realm music
 js/art.js             procedural painted fish sprites, silhouettes, realm backgrounds
-js/minigames.js       the 7 minigame state machines, drawn with Pixi Graphics
+js/minigames.js       the 9 minigame state machines, drawn with Pixi Graphics
 js/game.js            casting, bite, fight flow, catches, save, UI
 scripts/              dev helpers: static server, smoke test, contact sheet
 shots/                screenshots captured by the smoke test
@@ -73,7 +75,7 @@ npm test         # headless smoke test (needs Chrome or Edge; uses puppeteer-cor
 npm run sheet    # writes shots/contact.png with 12 showcase sprites
 ```
 
-`npm test` boots the real game headlessly, verifies every fish texture and realm background builds, plays all 7 minigames to a win with a bot plus a random-input robustness pass, runs a full cast → bite → fight → catch flow and a defeat flow, and opens every modal. Screenshots land in `shots/`.
+`npm test` boots the real game headlessly, verifies every fish texture and realm background builds, plays all 9 minigames to a win with a pointer-only bot plus a random-input robustness pass, runs a full cast → bite → fight → catch flow and a defeat flow, and opens every modal. Screenshots land in `shots/`.
 
 ## Deployment
 
