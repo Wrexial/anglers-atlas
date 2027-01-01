@@ -69,6 +69,7 @@ const CHROME_CANDIDATES = [
       xpNeed2: window.GAME_DATA.xpNeed(2),
       xpNeed3: window.GAME_DATA.xpNeed(3),
       xpNeed4: window.GAME_DATA.xpNeed(4),
+      xpNeed5: window.GAME_DATA.xpNeed(5),
       xpNeed8: window.GAME_DATA.xpNeed(8),
       journalHidden: hidden('.topbtns [data-modal="journal"]'),
       tankHidden: hidden('.topbtns [data-modal="tank"]'),
@@ -90,13 +91,22 @@ const CHROME_CANDIDATES = [
   }));
   await page.evaluate(() => window.AA.closeModal());
   await new Promise(r => setTimeout(r, 150));
+  const scheduleInfo = await page.evaluate(() => {
+    const items = window.AA.unlockSchedule();
+    const by = {};
+    items.forEach(it => { (by[it.level] = by[it.level] || []).push(it.name); });
+    const bad = [];
+    for (let lv = 2; lv <= 40; lv++) if (!by[lv] || by[lv].length !== 1) bad.push(lv + ':' + (by[lv] ? by[lv].length : 0));
+    return { count: items.length, bad, lv2: by[2] || [], lv3: by[3] || [], lv4: by[4] || [] };
+  });
   if (!(pacingEarly.level === 1 && pacingEarly.xpNeed1 === 140 && pacingEarly.xpNeed2 === 200 &&
-    pacingEarly.xpNeed3 === 270 && pacingEarly.xpNeed4 === 350 && pacingEarly.xpNeed8 === 391 &&
+    pacingEarly.xpNeed3 === 270 && pacingEarly.xpNeed4 === 350 && pacingEarly.xpNeed5 === 357 && pacingEarly.xpNeed8 === 435 &&
     pacingEarly.journalHidden && pacingEarly.tankHidden &&
     pacingEarly.envHidden && !pacingEarly.spotChip && !pacingEarly.creelChip &&
     pacingEarly.hotspotBlocked && pacingEarly.hotspots === 0 &&
-    shopEarly.cols === 2 && shopEarly.mods === 0 && shopEarly.craft === 0 && shopEarly.cook === 0 && shopEarly.skills === 0)) {
-    throw new Error('EARLY PACING FAILED: ' + JSON.stringify({ pacingEarly, shopEarly }));
+    shopEarly.cols === 2 && shopEarly.mods === 0 && shopEarly.craft === 0 && shopEarly.cook === 0 && shopEarly.skills === 0 &&
+    scheduleInfo.count === 39 && scheduleInfo.bad.length === 0 && scheduleInfo.lv2.length === 1 && /Journal/.test(scheduleInfo.lv2[0]))) {
+    throw new Error('EARLY PACING FAILED: ' + JSON.stringify({ pacingEarly, shopEarly, scheduleInfo }));
   }
 
   // top-bar buttons must keep identical sizes when the sound toggle changes its glyph
@@ -312,7 +322,7 @@ const CHROME_CANDIDATES = [
   await page.evaluate(() => window.AA.closeModal());
   await new Promise(r => setTimeout(r, 300));
 
-  // Second catch: a new species should reach Lv 2 and reveal the next layer (Keep/Release + Postcard).
+  // Second catch: a new species reaches Lv 2, which now unlocks exactly ONE thing (Journal).
   const secondId = await page.evaluate(() => {
     const st = window.AA.state;
     const sp = window.GAME_DATA.SPECIES_BY_REALM.millpond.find(s => !st.comp[s.id] && s.tier <= 2) || window.GAME_DATA.SPECIES_BY_REALM.millpond[0];
@@ -328,8 +338,44 @@ const CHROME_CANDIDATES = [
     keepBtn: !!document.getElementById('resultKeep'), releaseBtn: !!document.getElementById('resultRelease'),
     journalVisible: !document.querySelector('.topbtns [data-modal="journal"]').classList.contains('unlock-hidden')
   }));
-  if (!(res2.level === 2 && res2.postcardBtn && res2.keepBtn && res2.releaseBtn && res2.journalVisible)) {
+  if (!(res2.level === 2 && !res2.postcardBtn && !res2.keepBtn && !res2.releaseBtn && res2.journalVisible)) {
     throw new Error('LV2 UNLOCK PACING FAILED: ' + JSON.stringify(res2));
+  }
+  await page.evaluate(() => window.AA.closeModal());
+  await new Promise(r => setTimeout(r, 350));
+  const levelupInfo = await page.evaluate(() => ({
+    sheet: document.getElementById('sheet').className,
+    text: document.getElementById('sheet').innerText,
+    items: document.querySelectorAll('.lu-item').length,
+    open: !document.getElementById('modalRoot').classList.contains('hidden')
+  }));
+  if (!(levelupInfo.open && /sheet-levelup/.test(levelupInfo.sheet) && /Level Up!/.test(levelupInfo.text) &&
+    /Angler's Journal/.test(levelupInfo.text) && levelupInfo.items === 1)) {
+    throw new Error('LEVEL-UP POPUP FAILED: ' + JSON.stringify(levelupInfo));
+  }
+  await page.screenshot({ path: shot('23-levelup.png') });
+  await page.evaluate(() => window.AA.closeModal());
+  await new Promise(r => setTimeout(r, 200));
+  console.log('LEVEL-UP POPUP:', JSON.stringify({ sheet: levelupInfo.sheet, hasLv2: /Lv 2/.test(levelupInfo.text), items: levelupInfo.items }));
+
+  // Jump to Lv 4 for the Creel/Postcard result regression (Lv 4 unlocks Creel + Postcards).
+  await page.evaluate(() => window.AA.forceLevel(4));
+  const thirdId = await page.evaluate(() => {
+    const st = window.AA.state;
+    const sp = window.GAME_DATA.SPECIES_BY_REALM.millpond.find(s => !st.comp[s.id] && s.tier <= 2) || window.GAME_DATA.SPECIES_BY_REALM.millpond[0];
+    return sp.id;
+  });
+  await page.evaluate(id => window.AA.debugFight(id), thirdId);
+  await new Promise(r => setTimeout(r, 150));
+  await page.evaluate(() => window.AA.winFight());
+  await until(() => window.AA.mode === 'result', 3000);
+  const res3 = await page.evaluate(() => ({
+    level: window.AA.state.level,
+    postcardBtn: !!document.getElementById('resultPostcard'),
+    keepBtn: !!document.getElementById('resultKeep'), releaseBtn: !!document.getElementById('resultRelease')
+  }));
+  if (!(res3.level >= 4 && res3.postcardBtn && res3.keepBtn && res3.releaseBtn)) {
+    throw new Error('LV4 CREEL/POSTCARD UNLOCK FAILED: ' + JSON.stringify(res3));
   }
   await new Promise(r => setTimeout(r, 180));
   await page.screenshot({ path: shot('15-result.png') });
@@ -345,19 +391,8 @@ const CHROME_CANDIDATES = [
   });
   console.log('POSTCARD:', JSON.stringify(postcardRes));
   await page.evaluate(() => window.AA.closeModal());
-  await new Promise(r => setTimeout(r, 350));
-  const levelupInfo = await page.evaluate(() => ({
-    sheet: document.getElementById('sheet').className,
-    text: document.getElementById('sheet').innerText,
-    open: !document.getElementById('modalRoot').classList.contains('hidden')
-  }));
-  if (!(levelupInfo.open && /sheet-levelup/.test(levelupInfo.sheet) && /Level Up!/.test(levelupInfo.text) && /Creel|Journal|Lure/i.test(levelupInfo.text))) {
-    throw new Error('LEVEL-UP POPUP FAILED: ' + JSON.stringify(levelupInfo));
-  }
-  await page.screenshot({ path: shot('23-levelup.png') });
-  await page.evaluate(() => window.AA.closeModal());
-  await new Promise(r => setTimeout(r, 200));
-  console.log('LEVEL-UP POPUP:', JSON.stringify({ sheet: levelupInfo.sheet, hasLv2: /Lv 2/.test(levelupInfo.text), len: levelupInfo.text.length }));
+  await new Promise(r => setTimeout(r, 250));
+  await closeAllModals();
 
   // --- defeat path ---
   await castAt(0.5);
@@ -412,9 +447,9 @@ const CHROME_CANDIDATES = [
   await new Promise(r => setTimeout(r, 500));
   console.log('DOUBLE-BITE:', JSON.stringify({ atPrompt: d1, afterFirstClick: d2, afterSecondClick: d3 }));
 
-  // Unlock the full system set for the feature regression sweep (Lv 12).
+  // Unlock the full system set for the feature regression sweep (Lv 35).
   const pacingMid = await page.evaluate(() => {
-    window.AA.forceLevel(12);
+    window.AA.forceLevel(35);
     const hidden = sel => { const el = document.querySelector(sel); return !el || el.classList.contains('unlock-hidden'); };
     return {
       level: window.AA.state.level,
@@ -425,10 +460,10 @@ const CHROME_CANDIDATES = [
       creelChip: !!document.querySelector('.creel-chip')
     };
   });
-  if (!(pacingMid.level === 12 && pacingMid.journalVisible && pacingMid.tankVisible && pacingMid.envVisible && pacingMid.spotChip && pacingMid.creelChip)) {
+  if (!(pacingMid.level === 35 && pacingMid.journalVisible && pacingMid.tankVisible && pacingMid.envVisible && pacingMid.spotChip && pacingMid.creelChip)) {
     throw new Error('MID PACING FAILED: ' + JSON.stringify(pacingMid));
   }
-  console.log('PACING:', JSON.stringify({ early: pacingEarly, shop: shopEarly, mid: pacingMid }));
+  console.log('PACING:', JSON.stringify({ early: pacingEarly, shop: shopEarly, schedule: scheduleInfo, mid: pacingMid }));
 
   // --- modals (screenshots + errors) ---
   await page.evaluate(() => window.AA.addCoins(5000));
@@ -617,7 +652,7 @@ const CHROME_CANDIDATES = [
   });
   if (!(contentInfo.species === 96 && contentInfo.realms === 12 && contentInfo.idsUnique && contentInfo.allEight &&
     contentInfo.badRefs.length === 0 && contentInfo.rods === 7 && contentInfo.lastRod === 'Dreamweaver Rod' &&
-    contentInfo.lastRodLvl === 32 && contentInfo.newSpecies === 12)) {
+    contentInfo.lastRodLvl === 40 && contentInfo.newSpecies === 12)) {
     throw new Error('CONTENT CHECK FAILED: ' + JSON.stringify(contentInfo));
   }
   console.log('CONTENT:', JSON.stringify(contentInfo));

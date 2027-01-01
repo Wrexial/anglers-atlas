@@ -133,36 +133,38 @@
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
 
-  /* Progressive unlocks: introduce systems a few at a time instead of dumping
-     everything at Lv 1. `unlocked(id)` is checked by UI, hint text and effects. */
+  /* Progressive unlocks: one meaningful unlock per level (Lv 2–40), shared
+     between systems, realms, minigame styles and rods. Alias IDs let small
+     related UI pieces ride along with a parent unlock (postcards/log with the
+     Creel, hotspots with Lure, etc.). `show:false` defs only gate journal tabs. */
+  const UNLOCK_ALIAS = { postcards: 'creel', hotspots: 'lure' };
   const UNLOCK_DEFS = [
-    { id: 'env', level: 2, name: 'Time & weather info' },
     { id: 'journal', level: 2, name: 'Angler\'s Journal + daily goals' },
-    { id: 'creel', level: 2, name: 'Creel + Keep / Release' },
-    { id: 'lure', level: 2, name: 'Lure twitching + fish shadows' },
-    { id: 'postcards', level: 2, name: 'Catch Postcards' },
-    { id: 'hotspots', level: 2, name: 'Feeding rings & hotspots' },
-    { id: 'spots', level: 3, name: 'Fishing Spots' },
-    { id: 'orders', level: 3, name: 'Inn Orders' },
-    { id: 'seasons', level: 3, name: 'Seasons & festival tides' },
-    { id: 'craft', level: 3, name: 'Bait Crafting' },
-    { id: 'achievements', level: 3, name: 'Achievements tab' },
-    { id: 'realmsTab', level: 3, name: 'Journal: Realms' },
-    { id: 'tank', level: 4, name: 'Fish Tank' },
-    { id: 'upgrades', level: 4, name: 'Rod Upgrades' },
-    { id: 'techniques', level: 4, name: 'Rod Techniques' },
-    { id: 'log', level: 4, name: 'Fishing Log' },
-    { id: 'derby', level: 5, name: 'Daily Fishing Derby' },
-    { id: 'cooking', level: 5, name: 'Cook Dishes' },
-    { id: 'traps', level: 6, name: 'Crab Pots' },
-    { id: 'trawl', level: 6, name: 'Trawl schools on deep casts' },
-    { id: 'nursery', level: 7, name: 'Tank nursery roe' },
-    { id: 'rumor', level: 8, name: 'Rumor Board' }
+    { id: 'achievements', level: 12, name: 'Achievements tab', show: false },
+    { id: 'lure', level: 3, name: 'Lure twitching, fish shadows & feeding rings' },
+    { id: 'creel', level: 4, name: 'Creel, Keep/Release & Postcards' },
+    { id: 'log', level: 4, name: 'Fishing Log tab', show: false },
+    { id: 'env', level: 8, name: 'Time & weather info' },
+    { id: 'spots', level: 10, name: 'Fishing Spots' },
+    { id: 'realmsTab', level: 10, name: 'Journal Realms tab', show: false },
+    { id: 'orders', level: 15, name: 'Inn Orders' },
+    { id: 'seasons', level: 18, name: 'Seasons & festival tides' },
+    { id: 'tank', level: 19, name: 'Fish Tank' },
+    { id: 'upgrades', level: 21, name: 'Rod Upgrades' },
+    { id: 'techniques', level: 23, name: 'Rod Techniques' },
+    { id: 'craft', level: 25, name: 'Bait Crafting' },
+    { id: 'cooking', level: 27, name: 'Cook Dishes' },
+    { id: 'derby', level: 29, name: 'Daily Fishing Derby' },
+    { id: 'traps', level: 30, name: 'Crab Pots' },
+    { id: 'nursery', level: 31, name: 'Tank nursery roe' },
+    { id: 'trawl', level: 33, name: 'Trawl schools on deep casts' },
+    { id: 'rumor', level: 35, name: 'Rumor Board' }
   ];
   const UNLOCK_BY_ID = {};
   UNLOCK_DEFS.forEach(u => { UNLOCK_BY_ID[u.id] = u; });
   function unlocked(id) {
-    const u = UNLOCK_BY_ID[id];
+    const mapped = UNLOCK_ALIAS[id] || id;
+    const u = UNLOCK_BY_ID[mapped];
     return !u || state.level >= u.level;
   }
   function applyUnlocks() {
@@ -1524,7 +1526,7 @@
   function onLevelUp(fromLv, toLv) {
     const items = [];
     for (let lv = fromLv + 1; lv <= toLv; lv++) {
-      for (const u of UNLOCK_DEFS) if (u.level === lv) items.push({ kind: 'unlock', text: u.name });
+      for (const u of UNLOCK_DEFS) if (u.level === lv && u.show !== false) items.push({ kind: 'unlock', text: u.name });
       for (const r of REALMS) if (r.level === lv) items.push({ kind: 'realm', text: `New realm: ${r.name}` });
       for (const k in STYLES) if (STYLES[k].level === lv) items.push({ kind: 'style', text: `New technique: ${STYLES[k].name}` });
       for (const r of RODS) if (r.level === lv && r.cost > 0) items.push({ kind: 'rod', text: `New rod in Tackle: ${r.name}` });
@@ -4163,6 +4165,14 @@
     get traps() { return state.traps.length; },
     get orders() { return state.orders.length; },
     get season() { const s = seasonInfo(), f = currentFestival(); return s.id + (f ? '|' + f.id : ''); },
+    unlockSchedule() {
+      const items = [];
+      for (const u of UNLOCK_DEFS) if (u.show !== false) items.push({ level: u.level, kind: 'system', name: u.name });
+      for (const r of REALMS) if (r.level > 1) items.push({ level: r.level, kind: 'realm', name: r.name });
+      for (const k in STYLES) if (STYLES[k].level > 1) items.push({ level: STYLES[k].level, kind: 'style', name: STYLES[k].name });
+      for (const r of RODS) if (r.cost > 0 && r.level > 1) items.push({ level: r.level, kind: 'rod', name: r.name });
+      return items;
+    },
     cycleSpot() { cycleSpot(); },
     setSpot(n) {
       const spots = realmSpots();
