@@ -24,7 +24,7 @@ const CHROME_CANDIDATES = [
   fs.mkdirSync(shotsDir, { recursive: true });
   fs.mkdirSync(extraDir, { recursive: true });
   // Curated README screenshots are refreshed in shots/; everything else goes to git-ignored smoke-out/.
-  const CURATED = new Set(['01-idle.png', '02-atlas.png', '03-compendium.png', '04-shop.png', '05-help.png', '06-fight-tap.png', '11-fight-rhythm.png', '13-fight-duel.png', '14-fight-mythic.png', '15-result.png', '18-tank.png', '19-journal.png', '20-endgame.png', 'mobile-portrait.png', 'travel.png']);
+  const CURATED = new Set(['01-idle.png', '02-atlas.png', '03-compendium.png', '04-shop.png', '05-help.png', '06-fight-tap.png', '11-fight-rhythm.png', '13-fight-duel.png', '14-fight-mythic.png', '15-result.png', '18-tank.png', '19-journal.png', '20-endgame.png', '21-cloud.png', 'mobile-portrait.png', 'travel.png']);
   const shot = (name) => path.join(CURATED.has(name) ? shotsDir : extraDir, name);
 
   const errors = [];
@@ -658,6 +658,213 @@ const CHROME_CANDIDATES = [
   await page.screenshot({ path: shot('20-endgame.png') });
   console.log('ENDGAME:', JSON.stringify(endgameInfo));
   await page.evaluate(() => window.AA.closeModal());
+
+  // --- cloud save sync: pure helpers + mocked local-first flow ---
+  const cloudPure = await page.evaluate(() => {
+    const C = window.Cloud;
+    const user = 'user-1';
+    const clean = { userId: user, dirty: false, lastCloudUpdatedAt: 100, lastSyncedAt: 100 };
+    const decisions = {
+      pushNoCloud: C.syncDecision({ hasCloud: false, cloudUpdatedAt: 0, meta: null, userId: user }),
+      conflictNewDevice: C.syncDecision({ hasCloud: true, cloudUpdatedAt: 100, meta: null, userId: user }),
+      conflictOtherUser: C.syncDecision({ hasCloud: true, cloudUpdatedAt: 100, meta: { userId: 'other', dirty: false, lastCloudUpdatedAt: 100 }, userId: user }),
+      none: C.syncDecision({ hasCloud: true, cloudUpdatedAt: 100, meta: clean, userId: user }),
+      pushDirty: C.syncDecision({ hasCloud: true, cloudUpdatedAt: 100, meta: Object.assign({}, clean, { dirty: true }), userId: user }),
+      pull: C.syncDecision({ hasCloud: true, cloudUpdatedAt: 200, meta: clean, userId: user }),
+      conflictBoth: C.syncDecision({ hasCloud: true, cloudUpdatedAt: 200, meta: Object.assign({}, clean, { dirty: true }), userId: user }),
+    };
+    C.writeSyncMeta({ userId: 'abc', lastCloudUpdatedAt: 123, lastSyncedAt: 456, dirty: true, bogus: 'x' });
+    const meta = C.readSyncMeta();
+    C.clearSyncMeta();
+    const cleared = C.readSyncMeta();
+    const parsed = C.parseAuthParams('https://anglers-atlas.netlify.app/#access_token=tok&refresh_token=ref&expires_in=3600&token_type=bearer&type=magiclink');
+    const err = C.parseAuthParams('https://anglers-atlas.netlify.app/#error=access_denied&error_description=Nope');
+    const oauth = C.oauthUrl('discord');
+    C.writeSyncMeta({ userId: 'user-1', lastCloudUpdatedAt: 100, lastSyncedAt: 100, dirty: false });
+    const metaSaved = C.readSyncMeta();
+    return {
+      configured: C.isConfigured(), table: C.SYNC_TABLE, decisions, meta, cleared, metaSaved,
+      parsedOk: !!(parsed && parsed.tokens && parsed.tokens.access_token === 'tok' && parsed.type === 'magiclink'),
+      errOk: !!(err && /Nope/.test(err.error)),
+      oauthOk: /\/auth\/v1\/authorize\?provider=discord&redirect_to=/.test(oauth)
+    };
+  });
+  const cloudChecks = {
+    configOk: cloudPure.configured && cloudPure.table === 'anglers_atlas_saves',
+    decisionsOk: cloudPure.decisions.pushNoCloud === 'push' && cloudPure.decisions.conflictNewDevice === 'conflict' &&
+      cloudPure.decisions.conflictOtherUser === 'conflict' && cloudPure.decisions.none === 'none' &&
+      cloudPure.decisions.pushDirty === 'push' && cloudPure.decisions.pull === 'pull' && cloudPure.decisions.conflictBoth === 'conflict',
+    metaOk: !!(cloudPure.meta && cloudPure.meta.userId === 'abc' && cloudPure.meta.lastCloudUpdatedAt === 123 &&
+      cloudPure.meta.lastSyncedAt === 456 && cloudPure.meta.dirty === true && cloudPure.meta.bogus === undefined &&
+      cloudPure.cleared === null && cloudPure.metaSaved && cloudPure.metaSaved.userId === 'user-1'),
+    authParseOk: cloudPure.parsedOk && cloudPure.errOk,
+    oauthOk: cloudPure.oauthOk,
+  };
+  for (const [k, v] of Object.entries(cloudChecks)) if (!v) throw new Error('CLOUD CHECK FAILED: ' + k);
+
+  // cloud panel sign-in screen
+  await page.evaluate(() => window.AA.openJournal('cloud'));
+  await new Promise(r => setTimeout(r, 500));
+  await page.screenshot({ path: shot('21-cloud.png') });
+  const cloudFormInfo = await page.evaluate(() => ({
+    form: !!document.getElementById('cloudForm'), email: !!document.getElementById('cloudEmail'),
+    oauth: !!document.querySelector('[data-cloud-oauth]'), status: window.AA.cloud.status, configured: window.AA.cloud.configured
+  }));
+  if (!(cloudFormInfo.form && cloudFormInfo.email && cloudFormInfo.oauth && cloudFormInfo.status === 'signed-out' && cloudFormInfo.configured)) {
+    throw new Error('CLOUD UI FAILED: ' + JSON.stringify(cloudFormInfo));
+  }
+  await page.evaluate(() => {
+    window.__cloudOrig = {
+      magic: window.Cloud.signInWithMagicLink, oauth: window.Cloud.signInWithOAuth,
+      fetch: window.Cloud.fetchCloudSave, push: window.Cloud.pushCloudSave,
+      getSession: window.Cloud.getSession, ensure: window.Cloud.ensureFreshSession,
+      signOut: window.Cloud.signOut
+    };
+    window.__cloudSent = [];
+    window.Cloud.signInWithMagicLink = async (email) => { window.__cloudSent.push(email); };
+  });
+  await page.type('#cloudEmail', 'angler@example.com');
+  await page.click('#cloudForm button[type="submit"]');
+  await new Promise(r => setTimeout(r, 350));
+  const magicInfo = await page.evaluate(() => ({
+    sent: window.__cloudSent,
+    notice: document.querySelector('.cloud-notice') && document.querySelector('.cloud-notice').textContent
+  }));
+  if (!(magicInfo.sent.length === 1 && magicInfo.sent[0] === 'angler@example.com' && /magic sign-in link/i.test(magicInfo.notice || ''))) {
+    throw new Error('CLOUD MAGIC LINK UI FAILED: ' + JSON.stringify(magicInfo));
+  }
+
+  // signed-in flow with mocked transport: push -> auto-push -> conflict/pull -> conflict/upload -> sign out
+  await page.evaluate(() => {
+    localStorage.setItem('anglers-atlas-sync-auth-v1', JSON.stringify({
+      access_token: 'fake-token', refresh_token: 'fake-refresh',
+      expires_at: Date.now() + 3600000, token_type: 'bearer',
+      user: { id: 'u-test', email: 'angler@example.com' }
+    }));
+    window.__pushed = [];
+    window.Cloud.getSession = async () => JSON.parse(localStorage.getItem('anglers-atlas-sync-auth-v1'));
+    window.Cloud.ensureFreshSession = async () => JSON.parse(localStorage.getItem('anglers-atlas-sync-auth-v1'));
+    window.Cloud.fetchCloudSave = async () => null;
+    window.Cloud.pushCloudSave = async (uid, token, data) => {
+      window.__pushed.push({ uid, token, coins: data.coins, level: data.level, comp: Object.keys(data.comp || {}).length });
+      return { updated_at: new Date().toISOString() };
+    };
+    window.Cloud.writeSyncMeta({ userId: 'u-test', lastCloudUpdatedAt: 0, lastSyncedAt: 0, dirty: false });
+    return window.AA.cloudInit();
+  });
+  await until(() => window.AA.cloud.status === 'synced', 3000);
+  const afterSignIn = await page.evaluate(() => ({
+    status: window.AA.cloud.status, user: window.AA.cloud.user, dirty: window.AA.cloud.dirty,
+    pushed: window.__pushed.slice(), meta: window.Cloud.readSyncMeta(),
+    emailShown: document.querySelector('.cloud-email') && document.querySelector('.cloud-email').textContent,
+    syncBtn: !!document.querySelector('[data-cloud-sync]')
+  }));
+  if (!(afterSignIn.status === 'synced' && afterSignIn.user && afterSignIn.user.id === 'u-test' && !afterSignIn.dirty &&
+    afterSignIn.pushed.length === 1 && afterSignIn.pushed[0].uid === 'u-test' && afterSignIn.pushed[0].token === 'fake-token' &&
+    afterSignIn.meta && afterSignIn.meta.userId === 'u-test' && afterSignIn.meta.dirty === false &&
+    afterSignIn.emailShown === 'angler@example.com' && afterSignIn.syncBtn)) {
+    throw new Error('CLOUD SIGN-IN FAILED: ' + JSON.stringify(afterSignIn));
+  }
+
+  // local save marks dirty and debounce-pushes
+  await page.evaluate(() => window.AA.addCoins(7));
+  const dirtyImmediate = await page.evaluate(() => ({ dirty: window.AA.cloud.dirty, metaDirty: window.Cloud.readSyncMeta().dirty, pushed: window.__pushed.length }));
+  if (!(dirtyImmediate.dirty && dirtyImmediate.metaDirty && dirtyImmediate.pushed === 1)) {
+    throw new Error('CLOUD DIRTY MARK FAILED: ' + JSON.stringify(dirtyImmediate));
+  }
+  await until(() => window.__pushed.length >= 2 && window.AA.cloud.status === 'synced', 4000);
+  const afterAutoPush = await page.evaluate(() => ({
+    pushed: window.__pushed.length, dirty: window.AA.cloud.dirty,
+    metaDirty: window.Cloud.readSyncMeta().dirty,
+    coinsPushed: window.__pushed[window.__pushed.length - 1].coins, coinsNow: window.AA.state.coins
+  }));
+  if (!(afterAutoPush.pushed === 2 && !afterAutoPush.dirty && !afterAutoPush.metaDirty && afterAutoPush.coinsPushed === afterAutoPush.coinsNow)) {
+    throw new Error('CLOUD AUTO PUSH FAILED: ' + JSON.stringify(afterAutoPush));
+  }
+
+  // conflict -> choose cloud save
+  await page.evaluate(() => {
+    window.Cloud.writeSyncMeta({ userId: 'u-test', lastCloudUpdatedAt: 0, lastSyncedAt: Date.now(), dirty: true });
+    window.Cloud.fetchCloudSave = async () => ({
+      save_data: {
+        level: 9, xp: 0, coins: 12345, realm: 'coralwake', baits: ['worm', 'grub'], bait: 'worm',
+        comp: { minnow: { count: 1, maxSize: 12, maxWeight: 0.1, bestQuality: 0, variants: {} } }
+      },
+      updated_at: new Date(Date.now() + 1000).toISOString()
+    });
+    return window.AA.cloudSyncNow();
+  });
+  await until(() => window.AA.cloud.status === 'conflict', 2500);
+  const conflictInfo = await page.evaluate(() => ({
+    status: window.AA.cloud.status, conflict: !!window.AA.cloud.conflict,
+    useBtn: !!document.querySelector('[data-cloud-use-cloud]'), uploadBtn: !!document.querySelector('[data-cloud-upload]')
+  }));
+  if (!(conflictInfo.status === 'conflict' && conflictInfo.conflict && conflictInfo.useBtn && conflictInfo.uploadBtn)) {
+    throw new Error('CLOUD CONFLICT UI FAILED: ' + JSON.stringify(conflictInfo));
+  }
+  await page.click('[data-cloud-use-cloud]');
+  await until(() => window.AA.cloud.status === 'synced', 3000);
+  const pulledInfo = await page.evaluate(() => ({
+    status: window.AA.cloud.status, coins: window.AA.state.coins, level: window.AA.state.level, realm: window.AA.state.realm,
+    comp: Object.keys(window.AA.state.comp).length, dirty: window.AA.cloud.dirty,
+    meta: window.Cloud.readSyncMeta(), journalOpen: document.getElementById('modalRoot').className
+  }));
+  if (!(pulledInfo.status === 'synced' && pulledInfo.coins === 12345 && pulledInfo.level === 9 && pulledInfo.realm === 'coralwake' &&
+    pulledInfo.comp === 1 && !pulledInfo.dirty && pulledInfo.meta && pulledInfo.meta.dirty === false &&
+    /^modalRoot$|^$/.test(pulledInfo.journalOpen))) {
+    throw new Error('CLOUD USE CLOUD SAVE FAILED: ' + JSON.stringify(pulledInfo));
+  }
+
+  // conflict -> upload this device
+  await page.evaluate(() => {
+    window.Cloud.writeSyncMeta({ userId: 'u-test', lastCloudUpdatedAt: 0, lastSyncedAt: Date.now(), dirty: true });
+    window.Cloud.fetchCloudSave = async () => ({
+      save_data: { level: 9, xp: 0, coins: 99999, realm: 'coralwake', baits: ['worm'], bait: 'worm', comp: {} },
+      updated_at: new Date(Date.now() + 2000).toISOString()
+    });
+    return window.AA.cloudSyncNow();
+  });
+  await until(() => window.AA.cloud.status === 'conflict', 2500);
+  const beforeUpload = await page.evaluate(() => ({
+    pushed: window.__pushed.length, coins: window.AA.state.coins,
+    uploadBtn: !!document.querySelector('[data-cloud-upload]')
+  }));
+  await page.click('[data-cloud-upload]');
+  await until(() => window.AA.cloud.status === 'synced', 3000);
+  const afterUpload = await page.evaluate(() => ({
+    pushed: window.__pushed.length, lastPushed: window.__pushed[window.__pushed.length - 1],
+    coins: window.AA.state.coins, status: window.AA.cloud.status, conflict: !!window.AA.cloud.conflict,
+    meta: window.Cloud.readSyncMeta()
+  }));
+  if (!(afterUpload.pushed === beforeUpload.pushed + 1 && afterUpload.lastPushed.coins === afterUpload.coins &&
+    afterUpload.coins === beforeUpload.coins && afterUpload.status === 'synced' && !afterUpload.conflict &&
+    afterUpload.meta && afterUpload.meta.dirty === false)) {
+    throw new Error('CLOUD UPLOAD LOCAL FAILED: ' + JSON.stringify({ beforeUpload, afterUpload }));
+  }
+
+  // sign out keeps local save and clears sync session/meta
+  await page.evaluate(() => {
+    window.__signedOut = false;
+    window.Cloud.signOut = async () => {
+      window.__signedOut = true;
+      localStorage.removeItem(window.Cloud.SESSION_KEY);
+      localStorage.removeItem(window.Cloud.SYNC_META_KEY);
+    };
+  });
+  await page.click('[data-cloud-signout]');
+  await until(() => window.AA.cloud.status === 'signed-out', 2500);
+  const signedOutInfo = await page.evaluate(() => ({
+    signedOut: window.__signedOut, status: window.AA.cloud.status, user: window.AA.cloud.user,
+    session: localStorage.getItem(window.Cloud.SESSION_KEY), meta: localStorage.getItem(window.Cloud.SYNC_META_KEY),
+    coins: window.AA.state.coins, form: !!document.getElementById('cloudForm')
+  }));
+  if (!(signedOutInfo.signedOut && signedOutInfo.status === 'signed-out' && signedOutInfo.user === null &&
+    signedOutInfo.session === null && signedOutInfo.meta === null && signedOutInfo.coins === beforeUpload.coins &&
+    signedOutInfo.form)) {
+    throw new Error('CLOUD SIGN OUT FAILED: ' + JSON.stringify(signedOutInfo));
+  }
+  await page.evaluate(() => window.AA.closeModal());
+  console.log('CLOUD:', JSON.stringify({ pure: cloudChecks, form: cloudFormInfo, magic: magicInfo, signIn: { status: afterSignIn.status, pushed: afterSignIn.pushed.length }, autoPush: afterAutoPush, conflict: conflictInfo, pulled: { status: pulledInfo.status, coins: pulledInfo.coins, realm: pulledInfo.realm }, upload: { pushed: afterUpload.pushed, coins: afterUpload.coins }, signOut: { status: signedOutInfo.status, coins: signedOutInfo.coins } }));
 
   console.log('ERRORS:', errors.length ? errors.join('\n') : 'none');
   await browser.close();

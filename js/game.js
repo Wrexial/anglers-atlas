@@ -35,44 +35,70 @@
     favourite: null, postcards: [], log: [], tankDecor: 'plants', tutorial: 0,
     settings: { reducedMotion: false, largeText: false, highContrast: false, volMaster: 0.9, volMusic: 0.5, volSfx: 0.8 }
   };
+  const CLOUD = window.Cloud || null;
+  let cloud = {
+    configured: !!(CLOUD && CLOUD.isConfigured && CLOUD.isConfigured()),
+    session: null, user: null,
+    status: (CLOUD && CLOUD.isConfigured && CLOUD.isConfigured()) ? 'signed-out' : 'disabled',
+    error: null, dirty: false, lastSyncedAt: 0, conflict: null,
+    busy: false, authBusy: false, notice: '', emailDraft: '',
+    pushTimer: 0, applying: false, initialized: false
+  };
   let state = loadState();
+
+  function normalizeState(raw) {
+    const base = JSON.parse(JSON.stringify(DEFAULT_STATE));
+    if (!raw || typeof raw !== 'object') return base;
+    const s = raw;
+    const merged = Object.assign(base, s);
+    merged.stats = Object.assign({}, DEFAULT_STATE.stats, s.stats || {});
+    merged.settings = Object.assign({}, DEFAULT_STATE.settings, s.settings || {});
+    merged.buffs = Object.assign({}, DEFAULT_STATE.buffs, s.buffs || {});
+    merged.mods = Object.assign({}, DEFAULT_STATE.mods, s.mods || {});
+    merged.baits = Array.isArray(s.baits) && s.baits.length ? s.baits.filter(id => !!(BAITS || []).find(b => b.id === id)) : ['worm'];
+    if (!merged.baits.length) merged.baits = ['worm'];
+    if (typeof merged.level !== 'number' || !isFinite(merged.level) || merged.level < 1) merged.level = 1;
+    if (typeof merged.xp !== 'number' || !isFinite(merged.xp) || merged.xp < 0) merged.xp = 0;
+    if (typeof merged.coins !== 'number' || !isFinite(merged.coins) || merged.coins < 0) merged.coins = 0;
+    if (!merged.comp || typeof merged.comp !== 'object' || Array.isArray(merged.comp)) merged.comp = {};
+    if (!Array.isArray(merged.tank)) merged.tank = [];
+    merged.tank = merged.tank.filter((id, i, a) => SPECIES_BY_ID[id] && a.indexOf(id) === i).slice(0, 6);
+    if (!merged.spots || typeof merged.spots !== 'object' || Array.isArray(merged.spots)) merged.spots = {};
+    merged.creel = Array.isArray(s.creel) ? s.creel.filter(i => i && SPECIES_BY_ID[i.spId]).slice(0, 24) : [];
+    merged.quests = Array.isArray(s.quests) ? s.quests : [];
+    merged.ach = (s.ach && typeof s.ach === 'object') ? s.ach : {};
+    merged.milestones = (s.milestones && typeof s.milestones === 'object') ? s.milestones : {};
+    merged.postcards = Array.isArray(s.postcards) ? s.postcards.filter(p => p && SPECIES_BY_ID[p.spId]).slice(0, 12) : [];
+    merged.log = Array.isArray(s.log) ? s.log.filter(l => l && SPECIES_BY_ID[l.spId]).slice(0, 30) : [];
+    if (!merged.favourite || !SPECIES_BY_ID[merged.favourite]) merged.favourite = null;
+    if (typeof merged.dayT !== 'number' || !isFinite(merged.dayT)) merged.dayT = 0.30;
+    merged.dayT = ((merged.dayT % 1) + 1) % 1;
+    if (typeof merged.weatherIdx !== 'number' || merged.weatherIdx < 0) merged.weatherIdx = 0;
+    if (['plants', 'ruins', 'lanterns'].indexOf(merged.tankDecor) < 0) merged.tankDecor = 'plants';
+    if (typeof merged.tutorial !== 'number' || !isFinite(merged.tutorial) || merged.tutorial < 0) merged.tutorial = Object.keys(merged.comp || {}).length ? 99 : 0;
+    if (typeof merged.rod !== 'number' || merged.rod < 0 || merged.rod >= RODS.length) merged.rod = 0;
+    if (!REALM_BY_ID[merged.realm]) merged.realm = 'millpond';
+    if (!merged.baits.includes(merged.bait)) merged.bait = merged.baits[0];
+    for (const k of ['volMaster', 'volMusic', 'volSfx']) {
+      const v = Number(merged.settings[k]);
+      merged.settings[k] = isFinite(v) ? clamp(v, 0, 1) : DEFAULT_STATE.settings[k];
+    }
+    return merged;
+  }
 
   function loadState() {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
-      if (!raw) return JSON.parse(JSON.stringify(DEFAULT_STATE));
-      const s = JSON.parse(raw);
-      const base = JSON.parse(JSON.stringify(DEFAULT_STATE));
-      const merged = Object.assign(base, s);
-      merged.stats = Object.assign(base.stats, s.stats || {});
-      merged.settings = Object.assign(base.settings, s.settings || {});
-      merged.buffs = Object.assign(base.buffs, s.buffs || {});
-      merged.mods = Object.assign(base.mods, s.mods || {});
-      merged.baits = Array.isArray(s.baits) && s.baits.length ? s.baits : ['worm'];
-      if (!Array.isArray(merged.tank)) merged.tank = [];
-      merged.tank = merged.tank.filter((id, i, a) => SPECIES_BY_ID[id] && a.indexOf(id) === i).slice(0, 6);
-      if (!merged.spots || typeof merged.spots !== 'object') merged.spots = {};
-      merged.creel = Array.isArray(s.creel) ? s.creel.filter(i => i && SPECIES_BY_ID[i.spId]).slice(0, 24) : [];
-      merged.quests = Array.isArray(s.quests) ? s.quests : [];
-      merged.ach = (s.ach && typeof s.ach === 'object') ? s.ach : {};
-      merged.milestones = (s.milestones && typeof s.milestones === 'object') ? s.milestones : {};
-      merged.postcards = Array.isArray(s.postcards) ? s.postcards.filter(p => p && SPECIES_BY_ID[p.spId]).slice(0, 12) : [];
-      merged.log = Array.isArray(s.log) ? s.log.filter(l => l && SPECIES_BY_ID[l.spId]).slice(0, 30) : [];
-      if (!merged.favourite || !SPECIES_BY_ID[merged.favourite]) merged.favourite = null;
-      if (typeof merged.dayT !== 'number' || !isFinite(merged.dayT)) merged.dayT = 0.30;
-      merged.dayT = ((merged.dayT % 1) + 1) % 1;
-      if (typeof merged.weatherIdx !== 'number' || merged.weatherIdx < 0) merged.weatherIdx = 0;
-      if (['plants', 'ruins', 'lanterns'].indexOf(merged.tankDecor) < 0) merged.tankDecor = 'plants';
-      if (typeof merged.tutorial !== 'number') merged.tutorial = Object.keys(merged.comp || {}).length ? 99 : 0;
-      if (typeof merged.rod !== 'number' || merged.rod < 0 || merged.rod >= RODS.length) merged.rod = 0;
-      if (!REALM_BY_ID[merged.realm]) merged.realm = 'millpond';
-      if (!merged.baits.includes(merged.bait)) merged.bait = merged.baits[0];
-      return merged;
+      if (!raw) return normalizeState(null);
+      return normalizeState(JSON.parse(raw));
     } catch (e) {
-      return JSON.parse(JSON.stringify(DEFAULT_STATE));
+      return normalizeState(null);
     }
   }
-  function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ } }
+  function save() {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
+    cloudOnLocalChange();
+  }
 
   function rod() { return RODS[state.rod] || RODS[0]; }
   function compHas(id) { const e = state.comp[id]; return !!(e && e.count > 0); }
@@ -2030,6 +2056,276 @@
   }
 
   /* ------------------------------------------------------------
+     CLOUD SAVE SYNC (optional, local-first — same backend as Raidbound)
+     ------------------------------------------------------------ */
+  function cloudEsc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  }
+  function cloudFormatError(err) {
+    return (err && err.message) ? err.message : String(err || 'Cloud sync failed.');
+  }
+  function cloudStatusLabel() {
+    const map = {
+      disabled: 'Not configured', checking: 'Checking…', 'signed-out': 'Signed out',
+      syncing: 'Syncing…', synced: 'Synced', conflict: 'Needs your choice', error: 'Sync error'
+    };
+    return map[cloud.status] || cloud.status;
+  }
+  function cloudRefreshUI() {
+    if (modalOpen === 'journal' && journalTab === 'cloud') refreshJournal();
+  }
+  function cloudOnLocalChange() {
+    const C = CLOUD;
+    if (!C || !cloud.configured || !cloud.user || cloud.applying) return;
+    if (!cloud.initialized || cloud.status === 'conflict' || cloud.conflict) return;
+    const meta = C.readSyncMeta();
+    C.writeSyncMeta({
+      userId: cloud.user.id,
+      lastCloudUpdatedAt: meta && meta.userId === cloud.user.id ? meta.lastCloudUpdatedAt || 0 : 0,
+      lastSyncedAt: meta && meta.lastSyncedAt || cloud.lastSyncedAt || 0,
+      dirty: true
+    });
+    if (!cloud.dirty) { cloud.dirty = true; cloudRefreshUI(); }
+    clearTimeout(cloud.pushTimer);
+    cloud.pushTimer = setTimeout(() => {
+      cloud.pushTimer = 0;
+      cloudPushNow().catch(() => {});
+    }, 1600);
+  }
+  function cloudApplyRemote(saveData) {
+    cloud.applying = true;
+    try {
+      state = normalizeState(saveData);
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
+      pendingResult = null; pendingEndgame = false; tangle = null;
+      applySettings();
+      ensureQuests();
+      updateHud();
+      if (viewBuilt) setRealm();
+      if (window.Sound && Sound.setMuted) Sound.setMuted(state.muted);
+      updateTutorialUI();
+      if (modalOpen && modalOpen !== 'journal' && modalOpen !== 'help') closeModal();
+    } finally {
+      cloud.applying = false;
+    }
+  }
+  function cloudApplyRemoteRow(row) {
+    cloudApplyRemote(row && row.save_data);
+    const C = CLOUD;
+    const cloudAt = Date.parse(row && row.updated_at) || Date.now();
+    const now = Date.now();
+    C.writeSyncMeta({ userId: cloud.user.id, lastCloudUpdatedAt: cloudAt, lastSyncedAt: now, dirty: false });
+    cloud.initialized = true; cloud.dirty = false; cloud.conflict = null;
+    cloud.lastSyncedAt = now; cloud.status = 'synced'; cloud.error = null;
+    cloudRefreshUI();
+  }
+  async function cloudPushNow(opts) {
+    const C = CLOUD;
+    if (!C || !cloud.user) return false;
+    if (cloud.busy) return false;
+    cloud.busy = true; cloud.status = 'syncing'; cloud.error = null; cloudRefreshUI();
+    try {
+      const session = await C.ensureFreshSession();
+      if (!session || !session.user) throw new Error('Sign-in expired. Please sign in again.');
+      cloud.session = session; cloud.user = session.user;
+      const payload = JSON.parse(JSON.stringify(state));
+      const row = await C.pushCloudSave(session.user.id, session.access_token, payload);
+      const cloudAt = row && row.updated_at ? Date.parse(row.updated_at) : Date.now();
+      const now = Date.now();
+      C.writeSyncMeta({ userId: session.user.id, lastCloudUpdatedAt: Number.isFinite(cloudAt) ? cloudAt : now, lastSyncedAt: now, dirty: false });
+      cloud.initialized = true; cloud.dirty = false; cloud.conflict = null;
+      cloud.lastSyncedAt = now; cloud.status = 'synced'; cloud.error = null;
+      if (opts && opts.toast) toast('Cloud save updated!', 'cyan');
+      return true;
+    } catch (err) {
+      cloud.error = cloudFormatError(err); cloud.status = 'error';
+      return false;
+    } finally {
+      cloud.busy = false; cloudRefreshUI();
+    }
+  }
+  async function cloudReconcile() {
+    const C = CLOUD;
+    const session = await C.ensureFreshSession();
+    if (!session || !session.user) {
+      cloud.session = null; cloud.user = null; cloud.status = 'signed-out'; cloud.error = null;
+      cloudRefreshUI(); return false;
+    }
+    cloud.session = session; cloud.user = session.user;
+    const row = await C.fetchCloudSave(session.user.id, session.access_token);
+    const meta = C.readSyncMeta();
+    const decision = C.syncDecision({
+      hasCloud: !!row,
+      cloudUpdatedAt: row ? Date.parse(row.updated_at) || 0 : 0,
+      meta, userId: session.user.id
+    });
+    if (decision === 'push') {
+      cloud.busy = false;
+      return await cloudPushNow();
+    }
+    if (decision === 'pull') {
+      cloudApplyRemoteRow(row);
+      return true;
+    }
+    if (decision === 'conflict') {
+      cloud.conflict = { userId: session.user.id, cloud: row, cloudUpdatedAt: row && row.updated_at || '', localUpdatedAt: Date.now() };
+      cloud.dirty = true; cloud.status = 'conflict';
+      C.writeSyncMeta({ userId: session.user.id, lastCloudUpdatedAt: 0, lastSyncedAt: meta && meta.lastSyncedAt || 0, dirty: true });
+      cloudRefreshUI();
+      return false;
+    }
+    cloud.initialized = true; cloud.dirty = false; cloud.conflict = null;
+    cloud.lastSyncedAt = meta && meta.lastSyncedAt || 0; cloud.status = 'synced'; cloud.error = null;
+    cloudRefreshUI();
+    return true;
+  }
+  async function cloudHandleSignedIn() {
+    cloud.status = 'checking'; cloud.error = null; cloud.conflict = null; cloud.dirty = false; cloud.initialized = false;
+    cloudRefreshUI();
+    try {
+      await cloudReconcile();
+    } catch (err) {
+      cloud.error = cloudFormatError(err); cloud.status = 'error'; cloudRefreshUI();
+    }
+  }
+  async function cloudInit() {
+    const C = CLOUD;
+    cloud.configured = !!(C && C.isConfigured && C.isConfigured());
+    if (!cloud.configured) { cloud.status = 'disabled'; return; }
+    cloud.status = 'checking'; cloud.error = null; cloud.notice = '';
+    cloudRefreshUI();
+    try {
+      const captured = C.captureAuthFromUrl();
+      if (captured && captured.error) {
+        cloud.error = captured.error; cloud.status = 'signed-out'; cloudRefreshUI(); return;
+      }
+      const session = await C.getSession();
+      if (!session || !session.user) {
+        cloud.session = null; cloud.user = null; cloud.status = 'signed-out'; cloudRefreshUI(); return;
+      }
+      cloud.session = session; cloud.user = session.user;
+      await cloudHandleSignedIn();
+    } catch (err) {
+      cloud.error = cloudFormatError(err); cloud.status = 'error'; cloudRefreshUI();
+    }
+  }
+  async function cloudSyncNow() {
+    const C = CLOUD;
+    if (!C || !cloud.user || cloud.busy || cloud.conflict) return;
+    cloud.busy = true; cloud.status = 'syncing'; cloud.error = null; cloudRefreshUI();
+    try {
+      await cloudReconcile();
+    } catch (err) {
+      cloud.error = cloudFormatError(err); cloud.status = 'error';
+    } finally {
+      cloud.busy = false; cloudRefreshUI();
+    }
+  }
+  async function cloudUseCloudSave() {
+    const C = CLOUD;
+    if (!C || !cloud.conflict || !cloud.conflict.cloud || cloud.busy) return;
+    cloud.busy = true; cloud.status = 'syncing'; cloud.error = null; cloudRefreshUI();
+    try {
+      cloudApplyRemoteRow(cloud.conflict.cloud);
+      toast('Loaded cloud save!', 'cyan');
+      Sound.play('click');
+    } catch (err) {
+      cloud.error = cloudFormatError(err); cloud.status = 'error';
+    } finally {
+      cloud.busy = false; cloudRefreshUI();
+    }
+  }
+  async function cloudUploadLocalSave() {
+    if (!CLOUD || !cloud.user || cloud.busy) return;
+    cloud.conflict = null; cloud.dirty = true;
+    await cloudPushNow({ toast: true });
+    if (cloud.error) toast(cloud.error, 'warn');
+  }
+  async function cloudSendMagicLink(email) {
+    const C = CLOUD;
+    if (!C) return;
+    cloud.authBusy = true; cloud.error = null; cloud.notice = ''; cloudRefreshUI();
+    try {
+      await C.signInWithMagicLink(email);
+      cloud.notice = 'Check your email for a magic sign-in link. It will return you here signed in.';
+      Sound.play('click');
+    } catch (err) {
+      cloud.error = cloudFormatError(err);
+    } finally {
+      cloud.authBusy = false; cloudRefreshUI();
+    }
+  }
+  async function cloudOAuth(provider) {
+    const C = CLOUD;
+    if (!C) return;
+    cloud.authBusy = true; cloud.error = null; cloudRefreshUI();
+    try {
+      await C.signInWithOAuth(provider || 'discord');
+    } catch (err) {
+      cloud.error = cloudFormatError(err); cloud.authBusy = false; cloudRefreshUI();
+    }
+  }
+  async function cloudSignOut() {
+    const C = CLOUD;
+    clearTimeout(cloud.pushTimer); cloud.pushTimer = 0;
+    if (C) { try { await C.signOut(); } catch (e) { /* ignore */ } }
+    cloud.session = null; cloud.user = null; cloud.dirty = false; cloud.conflict = null;
+    cloud.initialized = false; cloud.lastSyncedAt = 0; cloud.error = null; cloud.notice = '';
+    cloud.status = cloud.configured ? 'signed-out' : 'disabled';
+    toast('Signed out of cloud sync. Local save stays on this device.', 'cyan');
+    cloudRefreshUI();
+  }
+  function cloudBodyHtml() {
+    if (!cloud.configured) {
+      return `<div class="journal-empty">Cloud sync is not configured for this deployment yet. Local saves keep working offline.</div>`;
+    }
+    if (cloud.user) {
+      const email = cloud.user.email || cloud.user.id;
+      const last = cloud.lastSyncedAt ? new Date(cloud.lastSyncedAt).toLocaleString() : '—';
+      const conflict = cloud.conflict ? `<div class="cloud-conflict">
+        <b>Both saves have data</b>
+        <p>Cloud save updated ${cloudEsc(cloud.conflict.cloudUpdatedAt ? new Date(cloud.conflict.cloudUpdatedAt).toLocaleString() : '—')}. Choose which save to keep — this cannot be undone automatically.</p>
+        <div class="cloud-actions">
+          <button class="btn-mini accent" data-cloud-use-cloud ${cloud.busy ? 'disabled' : ''}>Use Cloud Save (overwrite this device)</button>
+          <button class="btn-mini" data-cloud-upload ${cloud.busy ? 'disabled' : ''}>Upload This Device (overwrite cloud)</button>
+        </div>
+      </div>` : '';
+      return `<div class="cloud-panel">
+        <div class="cloud-account">
+          <div><span class="cloud-label">Signed in as</span><b class="cloud-email">${cloudEsc(email)}</b></div>
+          <span class="cloud-status cloud-status--${cloudEsc(cloud.status)}">${cloudEsc(cloudStatusLabel())}</span>
+        </div>
+        <div class="cloud-meta">
+          <span>Last synced: <b>${cloudEsc(last)}</b></span>
+          ${cloud.dirty && cloud.status !== 'conflict' ? '<span class="cloud-dirty">Local changes queued for sync…</span>' : ''}
+        </div>
+        ${cloud.error ? `<p class="cloud-error" role="alert">${cloudEsc(cloud.error)}</p>` : ''}
+        ${conflict}
+        <div class="cloud-actions">
+          <button class="btn-mini accent" data-cloud-sync ${cloud.busy || cloud.status === 'syncing' || cloud.conflict ? 'disabled' : ''}>↻ Sync Now</button>
+          <button class="btn-mini" data-cloud-signout ${cloud.busy ? 'disabled' : ''}>Sign Out</button>
+        </div>
+        <p class="cloud-note">Local saves remain primary offline. While signed in, changes upload automatically after a short delay; Sync Now reconciles with the cloud copy.</p>
+      </div>`;
+    }
+    return `<div class="cloud-panel">
+      <div class="cloud-intro"><h3>Cloud Sync</h3><span>Same Raidbound account — back up and sync your Angler's Atlas across devices. Local save always stays on this device.</span></div>
+      <form class="cloud-form" id="cloudForm">
+        <label class="cloud-label" for="cloudEmail">Email me a magic sign-in link</label>
+        <div class="cloud-input-row">
+          <input id="cloudEmail" type="email" placeholder="you@example.com" autocomplete="email" value="${cloudEsc(cloud.emailDraft)}" ${cloud.authBusy ? 'disabled' : ''}>
+          <button type="submit" class="btn-mini accent" ${cloud.authBusy ? 'disabled' : ''}>${cloud.authBusy ? 'Sending…' : 'Send Magic Link'}</button>
+        </div>
+      </form>
+      ${cloud.notice ? `<p class="cloud-notice">${cloudEsc(cloud.notice)}</p>` : ''}
+      <div class="cloud-or">Or continue with</div>
+      <div class="cloud-actions"><button class="btn-mini" data-cloud-oauth ${cloud.authBusy ? 'disabled' : ''}>Continue with Discord</button></div>
+      ${cloud.error ? `<p class="cloud-error" role="alert">${cloudEsc(cloud.error)}</p>` : ''}
+      <p class="cloud-note">No ads, no passwords stored by Angler's Atlas — authentication is handled by Supabase and your save row is protected by row-level security. You can sign out any time.</p>
+    </div>`;
+  }
+
+  /* ------------------------------------------------------------
      JOURNAL: GOALS, ACHIEVEMENTS, REALMS, CREEL, POSTCARDS, LOG, SETTINGS
      ------------------------------------------------------------ */
   function postcardRes(pc) {
@@ -2170,6 +2466,7 @@
       }).join('');
       return `<div class="journal-note">Most recent catches first.</div><div class="log-list">${rows}</div>`;
     }
+    if (tab === 'cloud') return cloudBodyHtml();
     // settings
     const s = state.settings || {};
     const slider = (key, label) => `<label class="set-row"><span>${label}</span><input type="range" min="0" max="100" value="${Math.round((s[key] != null ? s[key] : 0.5) * 100)}" data-vol="${key}"><b>${Math.round((s[key] != null ? s[key] : 0.5) * 100)}%</b></label>`;
@@ -2189,12 +2486,13 @@
       </div>
       <div class="set-group"><h4>Save data</h4>
         <div class="set-row"><span>Progress is stored locally in your browser.</span><span class="set-actions"><button class="btn-mini" data-export-save>Export save</button><label class="btn-mini file-btn">Import save<input type="file" id="importSave" accept=".json,application/json"></label><button class="btn-mini danger" data-reset-save>Reset save</button></span></div>
+        <div class="set-row"><span>Cloud sync: <b>${cloudEsc(cloudStatusLabel())}</b>${cloud.user ? ' · ' + cloudEsc(cloud.user.email || cloud.user.id) : ''}</span><button class="btn-mini" data-open-cloud>Open Cloud Sync</button></div>
       </div>
     </div>`;
   }
 
   function journalHtml() {
-    const tabs = [['quests', 'Goals'], ['achievements', 'Achievements'], ['realms', 'Realms'], ['creel', 'Creel'], ['postcards', 'Postcards'], ['log', 'Log'], ['settings', 'Settings']];
+    const tabs = [['quests', 'Goals'], ['achievements', 'Achievements'], ['realms', 'Realms'], ['creel', 'Creel'], ['postcards', 'Postcards'], ['log', 'Log'], ['cloud', 'Cloud'], ['settings', 'Settings']];
     const tabBar = tabs.map(([id, name]) => `<button class="tab ${journalTab === id ? 'active' : ''}" data-journal-tab="${id}">${name}</button>`).join('');
     return `<div class="modal-head"><h2>Angler's Journal</h2><div class="head-note">${todInfo().name} · ${currentWeather().name} · Lv ${state.level}</div><button class="xbtn" data-close>✕</button></div>
       <div class="tabs journal-tabs">${tabBar}</div>
@@ -2311,6 +2609,31 @@
     if (impInp) impInp.addEventListener('change', () => { importSaveFile(impInp.files && impInp.files[0]); });
     const resetBtn = sheet.querySelector('[data-reset-save]');
     if (resetBtn) resetBtn.addEventListener('click', () => { Sound.play('click'); resetSave(); });
+    const openCloud = sheet.querySelector('[data-open-cloud]');
+    if (openCloud) openCloud.addEventListener('click', () => { journalTab = 'cloud'; Sound.play('click'); refreshJournal(); });
+    // cloud sync controls
+    const cloudEmail = document.getElementById('cloudEmail');
+    if (cloudEmail) {
+      cloudEmail.addEventListener('input', () => { cloud.emailDraft = cloudEmail.value; });
+    }
+    const cloudForm = document.getElementById('cloudForm');
+    if (cloudForm) cloudForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const inp = document.getElementById('cloudEmail');
+      const email = (inp && inp.value || cloud.emailDraft || '').trim();
+      cloud.emailDraft = email;
+      cloudSendMagicLink(email);
+    });
+    const cloudOAuthBtn = sheet.querySelector('[data-cloud-oauth]');
+    if (cloudOAuthBtn) cloudOAuthBtn.addEventListener('click', () => { Sound.play('click'); cloudOAuth('discord'); });
+    const cloudSyncBtn = sheet.querySelector('[data-cloud-sync]');
+    if (cloudSyncBtn) cloudSyncBtn.addEventListener('click', () => { Sound.play('click'); cloudSyncNow(); });
+    const cloudSignOutBtn = sheet.querySelector('[data-cloud-signout]');
+    if (cloudSignOutBtn) cloudSignOutBtn.addEventListener('click', () => { Sound.play('click'); cloudSignOut(); });
+    const cloudUseBtn = sheet.querySelector('[data-cloud-use-cloud]');
+    if (cloudUseBtn) cloudUseBtn.addEventListener('click', () => { cloudUseCloudSave(); });
+    const cloudUploadBtn = sheet.querySelector('[data-cloud-upload]');
+    if (cloudUploadBtn) cloudUploadBtn.addEventListener('click', () => { cloudUploadLocalSave(); });
   }
 
   function refreshJournal() {
@@ -3032,6 +3355,7 @@
     setRealm();
     Sound.setMuted(state.muted);
     updateTutorialUI();
+    cloudInit();
 
     // first-time intro
     if (!state.introSeen) {
@@ -3077,6 +3401,17 @@
     get hotspots() { return hotspots.length; },
     get tutorialStep() { return state.tutorial; },
     get pendingResult() { return !!pendingResult; },
+    get cloud() {
+      return {
+        configured: cloud.configured, status: cloud.status, dirty: cloud.dirty,
+        error: cloud.error, notice: cloud.notice, busy: cloud.busy,
+        user: cloud.user ? { id: cloud.user.id, email: cloud.user.email } : null,
+        conflict: cloud.conflict ? { cloudUpdatedAt: cloud.conflict.cloudUpdatedAt } : null,
+        lastSyncedAt: cloud.lastSyncedAt, initialized: cloud.initialized,
+      };
+    },
+    cloudInit() { return cloudInit(); },
+    cloudSyncNow() { return cloudSyncNow(); },
     spawnLeap() { return !!spawnAmbientLeap(true); },
     spawnHotspot() { return !!spawnHotspot(true); },
     openJournal(tab) { openJournal(tab); },

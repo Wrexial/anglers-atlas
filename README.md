@@ -14,7 +14,7 @@ No build step. Either:
 - **open `index.html`** in a modern browser (Chrome / Edge / Firefox / Safari), or
 - run `npm start` and open <http://localhost:5173>.
 
-PixiJS is vendored at `vendor/pixi.min.js`, so the game runs offline with no install. Sound effects and music are synthesized at runtime and start after your first click/key press. Progress auto-saves to `localStorage`.
+PixiJS is vendored at `vendor/pixi.min.js`, so the game runs offline with no install. Sound effects and music are synthesized at runtime and start after your first click/key press. Progress auto-saves to `localStorage`; an optional **Cloud Sync** in the Journal backs it up across devices using the same Raidbound account.
 
 ## Controls
 
@@ -49,6 +49,7 @@ PixiJS is vendored at `vendor/pixi.min.js`, so the game runs offline with no ins
 - **Living world**: a 180-second **dawn → day → dusk → night** cycle plus per-realm **weather** (clear skies, drizzle, embers, snowfall, storms, dream fog…) affect bite speed, rare-fish odds, visuals and difficulty. Every fish lists a **best time of day** in the Compendium. Each realm has two **fishing spots** (balanced dock vs. wilder deep water) switched from the SPOT chip, active **feeding rings** (hotspots) boost rare odds and bite speed, and visible **snags** (lily pads, rocks, kelp, driftwood) can tangle a cast until you tap / press SPACE to free the line.
 - **Journal, goals & progression**: top-bar **Journal** with **daily goals** (claim coins + XP), **17 achievements**, **realm completion milestones** (+750 coins, +500 XP per realm), a **Creel** inventory, postcard album, full fishing log, favourite fish, tank decorations and Settings. Every catch lets you **Sell**, **Keep** in the Creel or **Release** for bonus XP. Tackle Shop adds **rod upgrades** (Tough Line / Keen Hook / Light Float, 2 tiers each) and **bait crafting** (Chum Bucket, Shimmer Paste, Calm Balm) using kept fish. Completing all 84 species triggers an **endgame celebration**.
 - **Settings & save tools**: separate master / music / SFX volumes, reduced motion, larger text, high contrast, fullscreen, rest-until-next-phase, save export/import and reset. A guided **First Steps** tutorial walks new players through cast → hook → landing.
+- **Cloud Sync (optional)**: sign in from **Journal → Cloud** with an email magic link or Discord using the same Supabase account as Raidbound TCG. Local saves stay primary offline; while signed in, changes upload automatically after a short delay, sign-in reconciles newer cloud saves, and conflicting saves prompt **Use Cloud Save** or **Upload This Device**. Angler's Atlas uses its own RLS-protected `anglers_atlas_saves` table, so it never overwrites Raidbound saves.
 - **Chill corners**: a **Fish Tank** where up to 6 caught species glide around a live, realm-tinted aquarium (new species slip in automatically, with Kelp/Ruins/Lantern decorations); **Save Postcard** on every catch result card (archived in the Journal album); occasional wild fish leaping in the background; and a soft looping water/breeze bed under the generative music.
 
 ![Compendium](shots/03-compendium.png)
@@ -61,6 +62,7 @@ PixiJS is vendored at `vendor/pixi.min.js`, so the game runs offline with no ins
 ![Portrait phone layout](shots/mobile-portrait.png)
 ![Angler's Journal goals](shots/19-journal.png)
 ![Endgame celebration](shots/20-endgame.png)
+![Cloud Sync in the Journal](shots/21-cloud.png)
 
 ## Project layout
 
@@ -72,7 +74,9 @@ js/data.js            realms, 84 species, rods, baits, tiers, styles
 js/audio.js           WebAudio synth: SFX + generative realm music
 js/art.js             procedural painted fish sprites, silhouettes, realm backgrounds
 js/minigames.js       the 9 minigame state machines, drawn with Pixi Graphics
-js/game.js            casting, bite, fight flow, catches, save, UI
+js/cloud.js           optional Supabase Auth + PostgREST cloud save client (zero deps)
+js/game.js            casting, bite, fight flow, catches, save, cloud sync UI, UI
+supabase/             SQL schema + migration for the anglers_atlas_saves table
 scripts/              dev helpers: static server, smoke test, contact sheet
 shots/                screenshots captured by the smoke test
 ```
@@ -86,7 +90,7 @@ npm test         # headless smoke test (needs Chrome or Edge; uses puppeteer-cor
 npm run sheet    # writes shots/contact.png with 12 showcase sprites
 ```
 
-`npm test` boots the real game headlessly, verifies every fish texture and realm background builds, plays all 9 minigames to a win with a pointer-only bot plus a random-input robustness pass, runs a full cast → bite → fight → catch flow and a defeat flow, and opens every modal. Screenshots land in `shots/`.
+`npm test` boots the real game headlessly, verifies every fish texture and realm background builds, plays all 9 minigames to a win with a pointer-only bot plus a random-input robustness pass, runs a full cast → bite → fight → catch flow and a defeat flow, opens every modal, and verifies cloud sync decision/meta helpers plus a mocked local-first sign-in, debounce push, conflict pull/upload and sign-out flow. Screenshots land in `shots/`.
 
 ## Deployment
 
@@ -94,3 +98,12 @@ npm run sheet    # writes shots/contact.png with 12 showcase sprites
 - **Netlify:** site `anglers-atlas` → <https://anglers-atlas.netlify.app>, linked via `.netlify/state.json` (git-ignored). `netlify.toml`: build `node scripts/build.js`, publish `dist`, long-lived cache headers for `/vendor/*`.
 - **Continuous deployment** is linked (GitHub deploy key + repo webhook + commit-status hooks): pushing to `main` automatically builds and deploys. For a manual deploy: `npm run build && netlify deploy --prod --dir=dist`.
 - Never commit `dist/`, `node_modules/`, `.netlify/`, `smoke-out/`, or `.env*`.
+
+## Optional Cloud Sync (Supabase)
+
+Cloud sync is optional and uses the same Supabase project and Auth accounts as Raidbound TCG, with a dedicated `public.anglers_atlas_saves` table (RLS: each user can only read/write their own row). The public project URL and publishable key are baked into `js/cloud.js` (safe in the browser); override with `window.ANGLERS_SUPABASE = { url, anonKey }` before loading the script if needed.
+
+- Schema: `supabase/schema.sql` (also mirrored in `supabase/migrations/20261231120000_init_anglers_atlas_saves.sql`). The table is already applied to the shared project.
+- Auth redirect URLs allow `https://anglers-atlas.netlify.app/**`, `http://localhost:5173/**` and `http://127.0.0.1:5173/**`; the Discord provider is shared with Raidbound.
+- Sign in at **Journal → Cloud**, or **Settings → Save data → Open Cloud Sync**. Magic-link / Discord redirects require an http(s) URL (deployed site or `npm start`), not `file://`.
+- Sync semantics match Raidbound: local-first, 1.6s debounce upload, conflict prompts if both copies changed, sign-out leaves the local save untouched.
