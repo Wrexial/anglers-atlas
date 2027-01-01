@@ -480,11 +480,36 @@ const CHROME_CANDIDATES = [
 
   // --- modals (screenshots + errors) ---
   await page.evaluate(() => window.AA.addCoins(5000));
+  let compendiumOrderInfo = null;
   for (const [id, file, wait] of [['atlas', '02-atlas.png', 900], ['compendium', '03-compendium.png', 700], ['shop', '04-shop.png', 500], ['tank', '18-tank.png', 600], ['journal', '19-journal.png', 600], ['help', '05-help.png', 500]]) {
     await page.evaluate(id => window.AA.openModal(id), id);
     await new Promise(r => setTimeout(r, wait));
+    if (id === 'compendium') {
+      compendiumOrderInfo = await page.evaluate(() => {
+        const D = window.GAME_DATA;
+        const expected = [];
+        for (const r of D.REALMS) {
+          D.SPECIES.map((sp, i) => ({ sp, i }))
+            .filter(x => x.sp.realm === r.id)
+            .sort((a, b) => (a.sp.tier - b.sp.tier) || (a.i - b.i))
+            .forEach(x => expected.push(x.sp.id));
+        }
+        const actual = [...document.querySelectorAll('[data-fish-card]')].map(el => el.dataset.fishCard);
+        return { count: actual.length, sorted: actual.length === expected.length && actual.every((id, i) => id === expected[i]), first: actual.slice(0, 10) };
+      });
+      await page.evaluate(() => { document.querySelector('[data-filter="coralwake"]').click(); });
+      await new Promise(r => setTimeout(r, 180));
+      compendiumOrderInfo.coral = await page.evaluate(() => [...document.querySelectorAll('[data-fish-card]')].map(el => el.dataset.fishCard));
+      await page.evaluate(() => { document.querySelector('[data-filter="all"]').click(); });
+      await new Promise(r => setTimeout(r, 180));
+      if (!(compendiumOrderInfo.sorted && compendiumOrderInfo.first.join(',') === 'minnow,bluegill,dace,carp,amberfin,pickerel,grandfather,moonveil,dart,wrasse' &&
+        compendiumOrderInfo.coral.join(',') === 'dart,wrasse,goby,ray,squidlet,barracuda,leviathan,idol')) {
+        throw new Error('COMPENDIUM ORDER FAILED: ' + JSON.stringify(compendiumOrderInfo));
+      }
+    }
     const len = await page.evaluate(() => ({ sheet: document.getElementById('sheet').innerHTML.length, modal: document.getElementById('modalRoot').className }));
-    console.log('MODAL', id, JSON.stringify(len));
+    if (id === 'compendium') console.log('MODAL', id, JSON.stringify(Object.assign({}, len, { order: compendiumOrderInfo })));
+    else console.log('MODAL', id, JSON.stringify(len));
     await page.screenshot({ path: shot(file) });
     await page.evaluate(() => window.AA.closeModal());
     await new Promise(r => setTimeout(r, 250));

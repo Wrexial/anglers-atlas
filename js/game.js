@@ -17,6 +17,13 @@
   const DEPTHS_BY_ID = {}; D.DEPTHS.forEach(d => DEPTHS_BY_ID[d.id] = d);
   const minLevelOf = D.minLevelOf, xpNeed = D.xpNeed;
   const MAX_LEVEL = D.MAX_LEVEL || 42;
+  // Compendium catalogue order: realm progression, then rarity, then original order.
+  const COMPENDIUM_ORDER = SPECIES.map((sp, i) => ({ sp, i })).sort((a, b) => {
+    const ra = REALM_BY_ID[a.sp.realm].index, rb = REALM_BY_ID[b.sp.realm].index;
+    if (ra !== rb) return ra - rb;
+    if (a.sp.tier !== b.sp.tier) return a.sp.tier - b.sp.tier;
+    return a.i - b.i;
+  }).map(x => x.sp);
 
   const W = 1280, H = 720, HORIZON = 300;
   const FONT = '"Trebuchet MS", "Segoe UI", sans-serif';
@@ -2147,7 +2154,7 @@
     const total = SPECIES.length, caught = caughtCount();
     const tabs = `<div class="tabs"><button class="tab ${compFilter === 'all' ? 'active' : ''}" data-filter="all">All realms</button>` +
       REALMS.map(r => `<button class="tab ${compFilter === r.id ? 'active' : ''}" data-filter="${r.id}">${r.name}</button>`).join('') + `</div>`;
-    const list = SPECIES.filter(sp => compFilter === 'all' || sp.realm === compFilter);
+    const list = COMPENDIUM_ORDER.filter(sp => compFilter === 'all' || sp.realm === compFilter);
     const cards = list.map(sp => {
       const e = state.comp[sp.id]; const has = !!(e && e.count > 0); const tier = TIERS[sp.tier];
       return `<div class="fish-card ${has ? 'caught' : 'uncaught'} ${sp.id === compSelected ? 'sel' : ''}" data-fish-card="${sp.id}">
@@ -2230,8 +2237,8 @@
   }
   function openCompendium() {
     if (!compSelected) {
-      for (const sp of SPECIES) { if (!compHas(sp.id)) { compSelected = sp.id; break; } }
-      if (!compSelected) compSelected = SPECIES[0].id;
+      for (const sp of COMPENDIUM_ORDER) { if (!compHas(sp.id)) { compSelected = sp.id; break; } }
+      if (!compSelected) compSelected = COMPENDIUM_ORDER[0].id;
     }
     if (modalOpen === 'compendium') { refreshCompendium(); return; }
     openModal('compendium', compendiumHtml());
