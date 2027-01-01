@@ -1,5 +1,7 @@
 # Angler's Atlas
 
+**Play online:** <https://anglers-atlas.netlify.app>
+
 A 2D fishing RPG rendered with **PixiJS 8**, with procedurally painted raster artwork and a procedural WebAudio soundtrack. Progress from a sunset millpond to the Dreamlock — catch all **63 species** across **9 realms** and complete the Compendium.
 
 ![Idle — Mossbank Millpond](shots/01-idle.png)
@@ -8,7 +10,8 @@ A 2D fishing RPG rendered with **PixiJS 8**, with procedurally painted raster ar
 
 No build step. Either:
 
-- **Open `index.html`** in a modern browser (Chrome / Edge / Firefox / Safari), or
+- **Play online** at <https://anglers-atlas.netlify.app>, or
+- **open `index.html`** in a modern browser (Chrome / Edge / Firefox / Safari), or
 - run `npm start` and open <http://localhost:5173>.
 
 PixiJS is vendored at `vendor/pixi.min.js`, so the game runs offline with no install. Sound effects and music are synthesized at runtime and start after your first click/key press. Progress auto-saves to `localStorage`.
@@ -62,8 +65,16 @@ shots/                screenshots captured by the smoke test
 
 ```bash
 npm start        # optional static server on :5173
+npm run build    # assemble static site into dist/ (used by Netlify)
 npm test         # headless smoke test (needs Chrome or Edge; uses puppeteer-core)
 npm run sheet    # writes shots/contact.png with 12 showcase sprites
 ```
 
 `npm test` boots the real game headlessly, verifies every fish texture and realm background builds, plays all 7 minigames to a win with a bot plus a random-input robustness pass, runs a full cast → bite → fight → catch flow and a defeat flow, and opens every modal. Screenshots land in `shots/`.
+
+## Deployment
+
+- **GitHub:** <https://github.com/Wrexial/anglers-atlas> (branch `main`). CI in `.github/workflows/ci.yml` runs `npm ci`, `npm run build`, `npm test` on Node 20.
+- **Netlify:** site `anglers-atlas` → <https://anglers-atlas.netlify.app>, linked via `.netlify/state.json` (git-ignored). `netlify.toml`: build `node scripts/build.js`, publish `dist`, long-lived cache headers for `/vendor/*`.
+- **Continuous deployment** is linked (GitHub deploy key + repo webhook + commit-status hooks): pushing to `main` automatically builds and deploys. For a manual deploy: `npm run build && netlify deploy --prod --dir=dist`.
+- Never commit `dist/`, `node_modules/`, `.netlify/`, `smoke-out/`, or `.env*`.
