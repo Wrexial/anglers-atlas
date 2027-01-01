@@ -1,0 +1,237 @@
+/* Headless smoke test for Angler's Atlas.
+   Run: node scripts/smoke.js
+   Requires Google Chrome / Edge installed (puppeteer-core, no browser download). */
+const puppeteer = require('puppeteer-core');
+const path = require('path');
+const fs = require('fs');
+
+const CHROME_CANDIDATES = [
+  process.env.CHROME_PATH,
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+  '/usr/bin/google-chrome-stable',
+  '/usr/bin/google-chrome',
+  '/usr/bin/chromium-browser',
+  '/usr/bin/chromium'
+].filter(Boolean);
+
+(async () => {
+  const exe = CHROME_CANDIDATES.find(p => fs.existsSync(p));
+  if (!exe) { console.error('No Chrome/Edge found'); process.exit(1); }
+  const shotsDir = path.join(__dirname, '..', 'shots');
+  fs.mkdirSync(shotsDir, { recursive: true });
+
+  const errors = [];
+  const browser = await puppeteer.launch({
+    executablePath: exe,
+    headless: 'new',
+    args: ['--no-sandbox', '--disable-gpu-sandbox', '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader', '--window-size=1280,720', '--mute-audio']
+  });
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1280, height: 720, deviceScaleFactor: 1 });
+  page.on('pageerror', e => { errors.push('PAGEERROR: ' + e.message); });
+  page.on('console', m => {
+    if (m.type() === 'error') errors.push('CONSOLE ERROR: ' + m.text());
+    else if (m.type() === 'warning' && /pixi|webgl/i.test(m.text())) console.log('[warn]', m.text().slice(0, 200));
+  });
+  const url = 'file:///' + path.join(__dirname, '..', 'index.html').replace(/\\/g, '/');
+  await page.goto(url, { waitUntil: 'load' });
+  await new Promise(r => setTimeout(r, 2200));
+
+  const status = await page.evaluate(() => ({
+    aa: !!window.AA,
+    mode: window.AA && window.AA.mode,
+    errbox: document.getElementById('errbox').textContent,
+    modal: document.getElementById('modalRoot').className,
+    canvas: (() => { const c = document.getElementById('game'); const r = c.getBoundingClientRect(); return { w: c.width, h: c.height, cssW: r.width, cssH: r.height }; })()
+  }));
+  console.log('BOOT:', JSON.stringify(status));
+
+  // close intro modal
+  await page.evaluate(() => { if (window.AA) window.AA.closeModal(); });
+  await new Promise(r => setTimeout(r, 600));
+  await page.screenshot({ path: path.join(shotsDir, '01-idle.png') });
+
+  // --- art generation stress test ---
+  const artRes = await page.evaluate(() => {
+    try {
+      const t0 = performance.now();
+      const D = window.GAME_DATA;
+      let n = 0;
+      for (const sp of D.SPECIES) { window.Art.getFishCanvas(sp); window.Art.getFishTexture(sp); window.Art.getSilhouetteTexture(sp); n++; }
+      let bg = 0;
+      for (const r of D.REALMS) { window.Art.getBackgroundCanvas(r); bg++; }
+      return { ok: true, fish: n, bg, ms: Math.round(performance.now() - t0) };
+    } catch (e) { return { ok: false, error: e.stack || String(e) }; }
+  });
+  console.log('ART:', JSON.stringify(artRes));
+
+  // --- minigame logic + winnability test ---
+  const miniRes = await page.evaluate(() => {
+    const out = {};
+    const D = window.GAME_DATA;
+    const spFor = { tap: 'minnow', mash: 'bluegill', bar: 'dace', tension: 'carp', rhythm: 'pickerel', trace: 'obsidian', duel: 'grandfather' };
+    function stepInput(m, style) {
+      switch (style) {
+        case 'tap':
+          if (Math.abs(m.ringR - m.targetR) <= m.win * 0.4) m.strike();
+          break;
+        case 'mash':
+          if (m.phase !== 'thrash') m.press();
+          break;
+        case 'bar':
+          m.pointer('move', m.track.x + m.fx * m.track.w, 0);
+          break;
+        case 'tension':
+          if (m.t > m.hi - 0.03) m.pointer('up'); else if (m.t < m.lo + 0.07) m.pointer('down');
+          break;
+        case 'rhythm':
+          if (m.gap <= 0 && Math.abs(m.t - m.TT) <= m.tol * 0.5) {
+            const keys = ['ArrowLeft', 'ArrowRight', 'Space'];
+            m.pressKey(keys[m.beats[m.idx]]);
+          }
+          break;
+        case 'trace':
+          m.pointer('move', m.bead.x, m.bead.y);
+          break;
+      }
+    }
+    for (const style of Object.keys(spFor)) {
+      try {
+        const sp = D.SPECIES_BY_ID[spFor[style]];
+        const m = window.Minigames.create(style, { d: 1.0, tier: sp.tier >= 3 ? 3 : 1, sp });
+        let steps = 0;
+        const seen = new Set();
+        while (!m.finished && steps < 5000) {
+          steps++;
+          const active = style === 'duel' ? (m.sub || null) : m;
+          if (active) {
+            if (!seen.has(active)) seen.add(active);
+            const subStyle = style === 'duel' ? (D.STYLES[m.styles[m.idx]] && m.styles[m.idx]) : style;
+            if (style !== 'duel' || m.transT <= 0) stepInput(active, subStyle);
+          }
+          m.update(0.016);
+        }
+        out[style] = { won: m.won, finished: m.finished, steps, progress: +(+m.progress).toFixed(2), phases: style === 'duel' ? m.styles.join('+') : undefined };
+      } catch (e) { out[style] = { error: e.stack || String(e) }; }
+    }
+    // random-input robustness: must never throw or hang
+    try {
+      for (const style of ['tap', 'mash', 'bar', 'tension', 'rhythm', 'trace', 'duel']) {
+        const sp = D.SPECIES_BY_ID[spFor[style]];
+        for (let trial = 0; trial < 3; trial++) {
+          const m = window.Minigames.create(style, { d: 1.75, tier: 4, sp });
+          for (let i = 0; i < 3000 && !m.finished; i++) {
+            if (Math.random() < 0.15) m.pointer('move', Math.random() * 512, Math.random() * 188);
+            if (Math.random() < 0.08) m.pointer('down', Math.random() * 512, Math.random() * 188);
+            if (Math.random() < 0.08) m.pointer('up', Math.random() * 512, Math.random() * 188);
+            if (Math.random() < 0.1) m.key(['Space', 'ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD', 'Enter'][Math.floor(Math.random() * 6)], true);
+            if (Math.random() < 0.1) m.key(['Space', 'ArrowLeft', 'ArrowRight'][Math.floor(Math.random() * 3)], false);
+            m.update(0.016);
+          }
+          if (!(m.progress >= 0 && m.progress <= 1)) throw new Error('progress out of bounds in ' + style + ': ' + m.progress);
+        }
+      }
+      out.random = 'ok';
+    } catch (e) { out.random = { error: e.stack || String(e) }; }
+    return out;
+  });
+  console.log('MINIGAMES:', JSON.stringify(miniRes, null, 1));
+
+  // --- full cast -> bite -> fight -> catch flow ---
+  await page.mouse.move(640, 420);
+  await page.mouse.down();
+  await new Promise(r => setTimeout(r, 620));
+  await page.mouse.up();
+  await new Promise(r => setTimeout(r, 250));
+  const m1 = await page.evaluate(() => window.AA.mode);
+  await new Promise(r => setTimeout(r, 550));
+  const m2 = await page.evaluate(() => { window.AA.skipWait(); return window.AA.mode; });
+  await new Promise(r => setTimeout(r, 350));
+  const m3 = await page.evaluate(() => window.AA.mode + '|' + (window.AA.pending ? window.AA.pending.id : 'none'));
+  await page.mouse.click(640, 420);
+  await new Promise(r => setTimeout(r, 350));
+  const m4 = await page.evaluate(() => window.AA.mode + '|' + (window.AA.mini ? window.AA.mini.constructor.name : ''));
+  await page.screenshot({ path: path.join(shotsDir, '10-fight-flow.png') });
+  await page.evaluate(() => window.AA.winFight());
+  await new Promise(r => setTimeout(r, 450));
+  const res = await page.evaluate(() => ({
+    mode: window.AA.mode,
+    modal: document.getElementById('modalRoot').className,
+    sheet: document.getElementById('sheet').innerText.slice(0, 120).replace(/\n/g, ' | '),
+    catches: window.AA.state.stats.catches, comp: Object.keys(window.AA.state.comp).length,
+    coins: window.AA.state.coins, xp: window.AA.state.xp, level: window.AA.state.level
+  }));
+  console.log('FLOW:', JSON.stringify({ afterCast: m1, afterSkip: m2, bite: m3, fight: m4, res }));
+  await page.screenshot({ path: path.join(shotsDir, '15-result.png') });
+  await page.evaluate(() => window.AA.closeModal());
+  await new Promise(r => setTimeout(r, 300));
+
+  // --- defeat path ---
+  await page.mouse.move(700, 430); await page.mouse.down(); await new Promise(r => setTimeout(r, 300)); await page.mouse.up();
+  await new Promise(r => setTimeout(r, 800));
+  await page.evaluate(() => window.AA.skipWait());
+  await new Promise(r => setTimeout(r, 300));
+  const b1 = await page.evaluate(() => window.AA.mode);
+  await page.mouse.click(640, 420);
+  await new Promise(r => setTimeout(r, 250));
+  await page.evaluate(() => window.AA.loseFight());
+  await new Promise(r => setTimeout(r, 250));
+  const b2 = await page.evaluate(() => ({ mode: window.AA.mode, lost: window.AA.state.stats.lost }));
+  console.log('DEFEAT:', JSON.stringify({ bite: b1, after: b2 }));
+  await new Promise(r => setTimeout(r, 900));
+
+  // --- modals (screenshots + errors) ---
+  await page.evaluate(() => window.AA.addCoins(5000));
+  for (const [id, file, wait] of [['atlas', '02-atlas.png', 900], ['compendium', '03-compendium.png', 700], ['shop', '04-shop.png', 500], ['help', '05-help.png', 500]]) {
+    await page.evaluate(id => window.AA.openModal(id), id);
+    await new Promise(r => setTimeout(r, wait));
+    const len = await page.evaluate(() => ({ sheet: document.getElementById('sheet').innerHTML.length, modal: document.getElementById('modalRoot').className }));
+    console.log('MODAL', id, JSON.stringify(len));
+    await page.screenshot({ path: path.join(shotsDir, file) });
+    await page.evaluate(() => window.AA.closeModal());
+    await new Promise(r => setTimeout(r, 250));
+  }
+
+  // --- realm + fight screenshots ---
+  const fights = [
+    ['millpond', 'minnow', '06-fight-tap.png'],
+    ['millpond', 'bluegill', '07-fight-mash.png'],
+    ['coralwake', 'dace', '08-fight-bar.png'],
+    ['coralwake', 'carp', '09-fight-tension.png'],
+    ['whisperwood', 'pickerel', '11-fight-rhythm.png'],
+    ['emberfall', 'obsidian', '12-fight-trace.png'],
+    ['millpond', 'grandfather', '13-fight-duel.png'],
+    ['dreamlock', 'waking', '14-fight-mythic.png']
+  ];
+  for (const [realmId, spId, file] of fights) {
+    await page.evaluate((realmId, spId) => {
+      window.AA.forceRealm(realmId);
+      window.AA.forceLevel(30);
+      window.AA.debugFight(spId);
+    }, realmId, spId);
+    await new Promise(r => setTimeout(r, 700));
+    const st = await page.evaluate(() => ({ mode: window.AA.mode, mini: window.AA.mini && window.AA.mini.constructor.name }));
+    console.log('FIGHT-SHOT', spId, JSON.stringify(st));
+    await page.screenshot({ path: path.join(shotsDir, file) });
+    await page.evaluate(() => window.AA.winFight());
+    await new Promise(r => setTimeout(r, 250));
+    await page.screenshot({ path: path.join(shotsDir, file.replace('.png', '-result.png')) });
+    await page.evaluate(() => window.AA.closeModal());
+    await new Promise(r => setTimeout(r, 250));
+  }
+
+  // --- realm screenshots ---
+  const realmIds = ['millpond', 'coralwake', 'emberfall', 'hoarfrost', 'whisperwood', 'skyward', 'styx', 'astral', 'dreamlock'];
+  await page.evaluate(() => { window.AA.forceLevel(40); window.AA.forceRealm('millpond'); });
+  for (const r of realmIds) {
+    await page.evaluate(id => window.AA.forceRealm(id), r);
+    await new Promise(res => setTimeout(res, 750));
+    await page.screenshot({ path: path.join(shotsDir, 'realm-' + r + '.png') });
+  }
+
+  console.log('ERRORS:', errors.length ? errors.join('\n') : 'none');
+  await browser.close();
+  if (errors.length) process.exitCode = 1;
+})();

@@ -1,0 +1,69 @@
+# Angler's Atlas
+
+A 2D fishing RPG rendered with **PixiJS 8**, with procedurally painted raster artwork and a procedural WebAudio soundtrack. Progress from a sunset millpond to the Dreamlock — catch all **63 species** across **9 realms** and complete the Compendium.
+
+![Idle — Mossbank Millpond](shots/01-idle.png)
+
+## Play
+
+No build step. Either:
+
+- **Open `index.html`** in a modern browser (Chrome / Edge / Firefox / Safari), or
+- run `npm start` and open <http://localhost:5173>.
+
+PixiJS is vendored at `vendor/pixi.min.js`, so the game runs offline with no install. Sound effects and music are synthesized at runtime and start after your first click/key press. Progress auto-saves to `localStorage`.
+
+## Controls
+
+| Action | Input |
+| --- | --- |
+| Charge / cast | Hold mouse (or SPACE) on the water, then release |
+| Hook the fish | Click (or SPACE) when the **!** appears |
+| Snap Strike | Click / SPACE when the ring meets the core |
+| The Haul | Mash SPACE / click — **stop** while it thrashes |
+| Starweave Bar | Move the mouse to keep the fish in your glowing zone |
+| Line Tension | Hold to reel inside the green band; release before the red snaps the line |
+| Song of the Catch | ← / A, → / D, SPACE on the beat |
+| Current Trace | Move the mouse to stay on the glowing bead |
+| Legendary Duel | 2–3 of the above in a row |
+| Menus | ESC closes unlocked menus; `♪` toggles sound |
+
+## What's in it
+
+- **9 realms**: Mossbank Millpond, Coralwake Shallows, Emberfall Caldera, Hoarfrost Reach, Whisperwood Fen, Skyward Reach, The Styx, Astral Expanse, The Dreamlock — each with its own painted scene, weather particles, generative music and 7 species.
+- **5 tiers**: Common, Uncommon, Rare, Legendary, Mythic. New realms, techniques and rods unlock as you level; higher-tier fish also have minimum levels.
+- **63 hand-written species** across 9 body plans (fish, longfish, eel, serpent, ray, jelly, squid, whale, comet) and 20+ traits (scales, stripes, bioluminescence, magma veining, stars, runes, crystals, crowns, wings, icicles, flames, moss, tentacles, ghost trails…). Every sprite is painted to an offscreen canvas once and uploaded as a Pixi texture.
+- **Targeting system**: cast distance picks depth (Shallows / Midwater / Deep) and bait picks affinity. Check the Compendium — it lists each fish's realm, depth, preferred bait, technique, size range and min level even before you catch it.
+- **7 minigame styles** whose difficulty scales with fish tier, realm, your level and your rod: Snap Strike, The Haul, Starweave Bar, Line Tension, Song of the Catch, Current Trace and the multi-phase Legendary Duel.
+- **Size, weight, quality & variants**: 5 quality grades (Worn → Flawless) and 5 variants (Iridescent, Golden, Albino, Shadow). Every catch rolls length, weight, quality, variant, coin value and XP; personal records are tracked per species.
+- **5 rods** (fight ease, quality, luck) and **12 permanent bait unlocks** (including Spirit Bait, required by all mythics).
+- **Compendium** with progress bar, realm filters, silhouettes for uncaught fish, lore, hotspots and records. **World Atlas** to travel. **Tackle Shop** and **Help** included.
+
+![Compendium](shots/03-compendium.png)
+![Snap Strike](shots/06-fight-tap.png)
+![Result card](shots/15-result.png)
+
+## Project layout
+
+```
+index.html            stage, HUD and modal shells
+css/style.css         HUD, modals, shop, compendium, atlas styling
+vendor/pixi.min.js    PixiJS 8.24 (IIFE build, offline)
+js/data.js            realms, 63 species, rods, baits, tiers, styles
+js/audio.js           WebAudio synth: SFX + generative realm music
+js/art.js             procedural painted fish sprites, silhouettes, realm backgrounds
+js/minigames.js       the 7 minigame state machines, drawn with Pixi Graphics
+js/game.js            casting, bite, fight flow, catches, save, UI
+scripts/              dev helpers: static server, smoke test, contact sheet
+shots/                screenshots captured by the smoke test
+```
+
+## Dev scripts
+
+```bash
+npm start        # optional static server on :5173
+npm test         # headless smoke test (needs Chrome or Edge; uses puppeteer-core)
+npm run sheet    # writes shots/contact.png with 12 showcase sprites
+```
+
+`npm test` boots the real game headlessly, verifies every fish texture and realm background builds, plays all 7 minigames to a win with a bot plus a random-input robustness pass, runs a full cast → bite → fight → catch flow and a defeat flow, and opens every modal. Screenshots land in `shots/`.

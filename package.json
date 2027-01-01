@@ -1,0 +1,27 @@
+{
+  "name": "anglers-atlas",
+  "version": "1.0.0",
+  "description": "Angler's Atlas — a 2D fishing RPG built with PixiJS. 9 realms, 63 species, 7 minigame styles, full compendium.",
+  "private": true,
+  "main": "index.html",
+  "scripts": {
+    "start": "node scripts/serve.js",
+    "build": "node scripts/build.js",
+    "test": "node scripts/smoke.js",
+    "sheet": "node scripts/contact.js"
+  },
+  "keywords": [
+    "game",
+    "fishing",
+    "pixijs",
+    "canvas"
+  ],
+  "license": "MIT",
+  "type": "commonjs",
+  "dependencies": {
+    "pixi.js": "^8.24.0"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^26.3.0"
+  }
+}

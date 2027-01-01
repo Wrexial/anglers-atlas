@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Angler's Atlas — Catch Everything</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="stage">
+    <canvas id="game"></canvas>
+
+    <div id="hud">
+      <div class="topbar">
+        <div class="lvl">
+          <div class="lvl-badge" id="lvlBadge">1</div>
+          <div class="lvl-info">
+            <div class="lvl-title">ANGLER <b>Lv <span id="lvlNum">1</span></b></div>
+            <div class="xpbar"><i id="xpFill"></i></div>
+            <div class="xp-text" id="xpText">0 / 0 XP</div>
+          </div>
+        </div>
+        <div class="chips">
+          <div class="chip" title="Coins"><em>◆</em><b id="coinVal">0</b></div>
+          <div class="chip" title="Compendium progress"><em>✦</em><b id="compVal">0 / 63</b></div>
+        </div>
+        <div class="topbtns">
+          <button data-modal="atlas">Atlas</button>
+          <button data-modal="compendium">Compendium</button>
+          <button data-modal="shop">Tackle</button>
+          <button data-modal="help">?</button>
+          <button id="muteBtn" title="Sound on/off">♪</button>
+        </div>
+      </div>
+
+      <div id="toasts"></div>
+
+      <div class="bottombar">
+        <div id="baitRail"></div>
+      </div>
+    </div>
+
+    <div id="modalRoot" class="hidden">
+      <div class="backdrop"></div>
+      <div class="sheet" id="sheet"></div>
+    </div>
+
+    <div id="errbox"></div>
+  </div>
+
+  <script src="vendor/pixi.min.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/art.js"></script>
+  <script src="js/minigames.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

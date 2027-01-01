@@ -1,0 +1,1247 @@
+/* ============================================================
+   ANGLER'S ATLAS — game.js
+   Main loop, casting, fight flow, catches, save data, HUD/menus.
+   Rendering by PixiJS v8. Audio by audio.js (WebAudio synth).
+   ============================================================ */
+(function () {
+  'use strict';
+
+  const D = window.GAME_DATA;
+  if (!D || typeof PIXI === 'undefined' || !window.Art || !window.Minigames || !window.Sound) {
+    document.body.innerHTML = '<div style="color:#fff;font:16px sans-serif;padding:40px">Failed to load game modules (PixiJS / data / art / audio / minigames).<br>Make sure vendor/pixi.min.js and the js/ files are next to index.html.</div>';
+    return;
+  }
+
+  const TIERS = D.TIERS, STYLES = D.STYLES, RODS = D.RODS, BAITS = D.BAITS, REALMS = D.REALMS, SPECIES = D.SPECIES;
+  const QUALITIES = D.QUALITIES, VARIANTS = D.VARIANTS, REALM_BY_ID = D.REALM_BY_ID, SPECIES_BY_ID = D.SPECIES_BY_ID, SPECIES_BY_REALM = D.SPECIES_BY_REALM;
+  const DEPTHS_BY_ID = {}; D.DEPTHS.forEach(d => DEPTHS_BY_ID[d.id] = d);
+  const minLevelOf = D.minLevelOf, xpNeed = D.xpNeed;
+
+  const W = 1280, H = 720, HORIZON = 300;
+  const FONT = '"Trebuchet MS", "Segoe UI", sans-serif';
+  const SAVE_KEY = 'anglers-atlas-save-v1';
+
+  /* ------------------------------------------------------------
+     STATE + SAVE
+     ------------------------------------------------------------ */
+  const DEFAULT_STATE = {
+    level: 1, xp: 0, coins: 0, rod: 0,
+    baits: ['worm'], bait: 'worm', realm: 'millpond',
+    comp: {}, stats: { casts: 0, catches: 0, missed: 0, lost: 0 },
+    muted: false, introSeen: false
+  };
+  let state = loadState();
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return JSON.parse(JSON.stringify(DEFAULT_STATE));
+      const s = JSON.parse(raw);
+      const base = JSON.parse(JSON.stringify(DEFAULT_STATE));
+      const merged = Object.assign(base, s);
+      merged.stats = Object.assign(base.stats, s.stats || {});
+      merged.baits = Array.isArray(s.baits) && s.baits.length ? s.baits : ['worm'];
+      if (typeof merged.rod !== 'number' || merged.rod < 0 || merged.rod >= RODS.length) merged.rod = 0;
+      if (!REALM_BY_ID[merged.realm]) merged.realm = 'millpond';
+      if (!merged.baits.includes(merged.bait)) merged.bait = merged.baits[0];
+      return merged;
+    } catch (e) {
+      return JSON.parse(JSON.stringify(DEFAULT_STATE));
+    }
+  }
+  function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ } }
+
+  function rod() { return RODS[state.rod] || RODS[0]; }
+  function compHas(id) { const e = state.comp[id]; return !!(e && e.count > 0); }
+  function caughtCount() { let n = 0; for (const sp of SPECIES) if (compHas(sp.id)) n++; return n; }
+  function fmt(n) { return Math.round(n).toLocaleString('en-US'); }
+  function fmtSize(cm) { return cm >= 100 ? (cm / 100).toFixed(2) + ' m' : cm.toFixed(1) + ' cm'; }
+  function fmtWeight(kg) {
+    if (kg >= 1000) return (kg / 1000).toFixed(2) + ' t';
+    if (kg >= 100) return kg.toFixed(0) + ' kg';
+    if (kg >= 10) return kg.toFixed(1) + ' kg';
+    return kg.toFixed(2) + ' kg';
+  }
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+
+  /* ------------------------------------------------------------
+     PIXI SETUP
+     ------------------------------------------------------------ */
+  const canvasEl = document.getElementById('game');
+  const app = new PIXI.Application();
+
+  const BOX = { x: 360, y: 428, w: 560, h: 272 };
+  const INNER = { x: BOX.x + 24, y: BOX.y + 50, w: 512, h: 188 };
+  const X_DIV1 = 250 + 0.34 * 850, X_DIV2 = 250 + 0.67 * 850;
+  const HAND = { x: 214, y: 512 };
+
+  let time = 0;
+  let realm = REALM_BY_ID[state.realm];
+  let accentNum = parseInt(realm.pal.accent.slice(1), 16);
+  let glowNum = parseInt(realm.pal.glow.slice(1), 16);
+
+  let bgSprite, ambLayer, partLayer, fxLayer, hudGfx, fightLayer, textLayer;
+  let zoneLabels = [], hintText, hintPillW = 0, biteText;
+
+  // pixi scene
+  let shadows = [], particles = [];
+  let ripples = [], splashes = [];
+
+  // play state
+  let mode = 'idle'; // idle | charge | cast | wait | bite | fight | result | after
+  let power = 0, chargeT = 0, castT = 0, castPower = 0;
+  let castFrom = { x: 0, y: 0 }, castTo = { x: 0, y: 0 };
+  let chargeByPointer = false, chargeByKey = false;
+  let bobber = null; // {x, y, dip}
+  let pending = null;
+  let waitT = 0, nibbles = [], biteT = 0, biteMax = 1, afterT = 0;
+  let hooked = null, hookedSprite = null, hookedBaseW = 100;
+  let mini = null, fightTime = 0, fightBubbleT = 0, panelPg = null;
+  let rodAngle = -0.95, rodLenCur = 172, tipPos = { x: 310, y: 372 };
+  let mouse = { x: 640, y: 400 };
+  let modalOpen = null, modalLocked = false;
+  let compFilter = 'all', compSelected = null;
+  let audioStarted = false;
+
+  /* ------------------------------------------------------------
+     DOM refs
+     ------------------------------------------------------------ */
+  const stageEl = document.getElementById('stage');
+  const hudEl = document.getElementById('hud');
+  const modalRoot = document.getElementById('modalRoot');
+  const sheet = document.getElementById('sheet');
+  const toastsEl = document.getElementById('toasts');
+  const baitRailEl = document.getElementById('baitRail');
+
+  /* ------------------------------------------------------------
+     TOASTS
+     ------------------------------------------------------------ */
+  function toast(text, kind) {
+    const el = document.createElement('div');
+    el.className = 'toast' + (kind ? ' ' + kind : '');
+    el.textContent = text;
+    toastsEl.appendChild(el);
+    while (toastsEl.children.length > 5) toastsEl.removeChild(toastsEl.firstChild);
+    setTimeout(() => { el.classList.add('out'); }, 2500);
+    setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 3000);
+  }
+
+  /* ------------------------------------------------------------
+     HUD
+     ------------------------------------------------------------ */
+  function updateHud() {
+    const badge = document.getElementById('lvlBadge');
+    const num = document.getElementById('lvlNum');
+    const fill = document.getElementById('xpFill');
+    const xpText = document.getElementById('xpText');
+    const coinVal = document.getElementById('coinVal');
+    const compVal = document.getElementById('compVal');
+    if (badge) badge.textContent = state.level;
+    if (num) num.textContent = state.level;
+    const need = xpNeed(state.level);
+    if (fill) fill.style.width = Math.min(100, (state.xp / need) * 100) + '%';
+    if (xpText) xpText.textContent = fmt(state.xp) + ' / ' + fmt(need) + ' XP';
+    if (coinVal) coinVal.textContent = fmt(state.coins);
+    if (compVal) compVal.textContent = caughtCount() + ' / ' + SPECIES.length;
+    const muteBtn = document.getElementById('muteBtn');
+    if (muteBtn) { muteBtn.textContent = state.muted ? '✕' : '♪'; muteBtn.classList.toggle('off', !!state.muted); }
+
+    // bait rail
+    const r = rod();
+    let html = `<div class="rod-chip"><span>ROD</span><b>${r.name}</b></div>`;
+    for (const b of BAITS) {
+      if (!state.baits.includes(b.id)) continue;
+      html += `<button class="bait-chip ${state.bait === b.id ? 'active' : ''}" data-bait="${b.id}" title="${b.name} — ${b.desc}"><i style="background:${b.color}"></i>${b.name}</button>`;
+    }
+    baitRailEl.innerHTML = html;
+    baitRailEl.querySelectorAll('.bait-chip').forEach(btn => {
+      btn.addEventListener('click', () => selectBait(btn.dataset.bait));
+    });
+  }
+
+  function selectBait(id) {
+    if (!state.baits.includes(id) || modalOpen) return;
+    if (state.bait === id) return;
+    state.bait = id; save(); updateHud(); Sound.play('click');
+  }
+
+  /* ------------------------------------------------------------
+     AUDIO start (after first gesture)
+     ------------------------------------------------------------ */
+  function ensureAudio() {
+    if (audioStarted) return;
+    audioStarted = true;
+    Sound.resume();
+    Sound.setMuted(state.muted);
+    Sound.startMusic(realm.id);
+  }
+
+  /* ------------------------------------------------------------
+     AMBIENT SCENE
+     ------------------------------------------------------------ */
+  function rebuildAmbient() {
+    ambLayer.removeChildren();
+    partLayer.removeChildren();
+    shadows = []; particles = [];
+    const list = SPECIES_BY_REALM[realm.id];
+    for (let i = 0; i < 6; i++) {
+      const idx = Math.floor(Math.random() * Math.min(list.length, 4));
+      const sp = list[idx];
+      const spr = new PIXI.Sprite(Art.getSilhouetteTexture(sp));
+      spr.anchor.set(0.5);
+      const sc = 0.26 + Math.random() * 0.32;
+      const dir = Math.random() < 0.5 ? 1 : -1;
+      const sh = {
+        spr, x: 420 + Math.random() * 800, y: 372 + Math.random() * 250,
+        vx: dir * (5 + Math.random() * 11), ph: Math.random() * 6.28, dir
+      };
+      spr.scale.set(sc * dir, sc);
+      spr.alpha = 0.3; spr.rotation = -0.05;
+      spr.position.set(sh.x, sh.y);
+      ambLayer.addChild(spr);
+      shadows.push(sh);
+    }
+    const w = realm.weather, glow = Art.getGlowTexture();
+    for (let i = 0; i < w.count; i++) {
+      const spr = new PIXI.Sprite(glow);
+      spr.anchor.set(0.5);
+      const col = w.colors[i % w.colors.length];
+      spr.tint = parseInt(col.slice(1), 16);
+      const water = w.area === 'water';
+      const p = {
+        spr,
+        x: Math.random() * W,
+        y: water ? HORIZON + 24 + Math.random() * (H - HORIZON - 40) : Math.random() * H,
+        vy: w.type === 'rise' ? -(8 + Math.random() * 26) : w.type === 'fall' ? (18 + Math.random() * 36) : 0,
+        vx: w.type === 'drift' ? (Math.random() - 0.5) * 10 : (Math.random() - 0.5) * 7,
+        ph: Math.random() * 6.28, tw: 0.6 + Math.random() * 1.8,
+        base: 0.32 + Math.random() * 0.5,
+        size: realm.motif === 'sky' && w.type === 'drift' ? 1.7 + Math.random() * 1.7 : 0.22 + Math.random() * 0.58,
+        water, type: w.type, driftAmp: 6 + Math.random() * 14
+      };
+      spr.scale.set(p.size);
+      spr.blendMode = 'add';
+      spr.alpha = p.base;
+      spr.position.set(p.x, p.y);
+      partLayer.addChild(spr);
+      particles.push(p);
+    }
+  }
+
+  function spawnRipple(x, y, maxR) { ripples.push({ x, y, t: 0, max: 1.1, maxR: maxR || 60 }); }
+
+  function spawnSplash(x, y, n, col, power) {
+    for (let i = 0; i < n; i++) {
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.0;
+      const sp = (40 + Math.random() * 120) * (power || 1);
+      splashes.push({
+        x, y, vx: Math.cos(a) * sp * 0.7 + (Math.random() - 0.5) * 40,
+        vy: Math.sin(a) * sp, life: 0.45 + Math.random() * 0.35, max: 0.7,
+        col: col || 0xdff6ff, size: 1.6 + Math.random() * 2.8, grav: 340
+      });
+    }
+  }
+
+  function updateAmbient(dt) {
+    for (const s of shadows) {
+      s.x += s.vx * dt;
+      if (s.x > 1340) s.x = 350;
+      if (s.x < 330) s.x = 1320;
+      s.spr.x = s.x;
+      s.spr.y = s.y + Math.sin(time * 0.7 + s.ph) * 6;
+    }
+    for (const p of particles) {
+      if (p.type === 'rise') { p.y += p.vy * dt; p.x += Math.sin(time * 0.8 + p.ph) * 8 * dt + p.vx * 0.3 * dt; }
+      else if (p.type === 'fall') { p.y += p.vy * dt; p.x += (p.vx + Math.sin(time * 0.9 + p.ph) * 16) * dt; }
+      else { p.x += (p.vx + Math.cos(time * 0.3 + p.ph) * p.driftAmp * 0.4) * dt; p.y += Math.sin(time * 0.5 + p.ph) * 6 * dt; }
+      if (p.type === 'rise' && p.y < (p.water ? HORIZON + 14 : -18)) { p.y = H + 14; p.x = Math.random() * W; }
+      if (p.type === 'fall' && p.y > H + 16) { p.y = -16; p.x = Math.random() * W; }
+      if (p.x < -30) p.x = W + 24;
+      if (p.x > W + 30) p.x = -24;
+      p.spr.position.set(p.x, p.y);
+      const tw = p.type === 'drift' ? (0.55 + 0.45 * Math.sin(time * p.tw + p.ph)) : (0.74 + 0.26 * Math.sin(time * p.tw * 2 + p.ph));
+      p.spr.alpha = p.base * tw;
+    }
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const r = ripples[i]; r.t += dt; if (r.t >= r.max) ripples.splice(i, 1);
+    }
+    for (let i = splashes.length - 1; i >= 0; i--) {
+      const s = splashes[i]; s.life -= dt;
+      if (s.life <= 0) { splashes.splice(i, 1); continue; }
+      s.x += s.vx * dt; s.y += s.vy * dt; s.vy += (s.grav == null ? 340 : s.grav) * dt;
+    }
+  }
+
+  /* ------------------------------------------------------------
+     REALM
+     ------------------------------------------------------------ */
+  function setRealm() {
+    realm = REALM_BY_ID[state.realm];
+    accentNum = parseInt(realm.pal.accent.slice(1), 16);
+    glowNum = parseInt(realm.pal.glow.slice(1), 16);
+    bgSprite.texture = Art.getBackgroundTexture(realm);
+    bgSprite.width = W; bgSprite.height = H;
+    zoneLabels.forEach(t => { t.style.fill = realm.pal.accent; });
+    rebuildAmbient();
+    if (audioStarted) Sound.startMusic(realm.id);
+    resetToIdle();
+  }
+
+  function resetToIdle() {
+    mode = 'idle'; bobber = null; pending = null; mini = null; hooked = null;
+    ripples = []; splashes = [];
+    if (fightLayer) fightLayer.removeChildren();
+    if (hookedSprite) { try { hookedSprite.destroy({ texture: false, textureSource: false }); } catch (e) { } hookedSprite = null; }
+    hudEl.classList.remove('fighting');
+  }
+
+  function travel(realmId) {
+    const r = REALM_BY_ID[realmId];
+    if (!r) return;
+    if (state.level < r.level) { toast(`Reach Lv ${r.level} to travel to ${r.name}.`, 'warn'); return; }
+    state.realm = realmId; save();
+    setRealm();
+    updateHud();
+    toast(`Arrived at ${r.name}`, 'cyan');
+  }
+
+  /* ------------------------------------------------------------
+     CASTING + FISH SELECTION
+     ------------------------------------------------------------ */
+  function zoneFromPower(p) { return p < 0.34 ? 'shallow' : p < 0.67 ? 'mid' : 'deep'; }
+  function depthIndex(id) { return id === 'shallow' ? 0 : id === 'mid' ? 1 : 2; }
+
+  function difficultyOf(sp) {
+    const r = rod();
+    const base = 0.80 + sp.tier * 0.24 + REALM_BY_ID[sp.realm].index * 0.02;
+    const ease = 1 + state.level * 0.008 + r.ease * 0.28;
+    return clamp(base / ease, 0.55, 1.75);
+  }
+
+  function pickFish(realmId, depth, baitId) {
+    const list = SPECIES_BY_REALM[realmId] || [];
+    const di = depthIndex(depth);
+    const cand = [];
+    let total = 0;
+    const r = rod();
+    for (const sp of list) {
+      if (state.level < minLevelOf(sp)) continue;
+      let w = TIERS[sp.tier].weight;
+      const dd = Math.abs(depthIndex(sp.depth) - di);
+      w *= dd === 0 ? 1 : dd === 1 ? 0.04 : 0.006;
+      w *= sp.bait === baitId ? 1 : 0.18;
+      if (sp.tier >= 2) w *= 1 + r.luck * 0.75 + state.level * 0.008;
+      if (w > 0) { cand.push({ sp, w }); total += w; }
+    }
+    if (!cand.length) return list[0];
+    let roll = Math.random() * total;
+    for (const c of cand) { roll -= c.w; if (roll <= 0) return c.sp; }
+    return cand[cand.length - 1].sp;
+  }
+
+  function startCharge(source) {
+    if (mode !== 'idle') return;
+    mode = 'charge'; chargeT = 0; power = 0.05;
+    chargeByPointer = source === 'pointer'; chargeByKey = source === 'key';
+  }
+
+  function doCast() {
+    if (mode !== 'charge') return;
+    chargeByPointer = false; chargeByKey = false;
+    castPower = clamp(power, 0.08, 1);
+    castFrom = { x: tipPos.x, y: tipPos.y };
+    castTo = { x: 250 + castPower * 850, y: 452 - castPower * 120 };
+    castT = 0; mode = 'cast';
+    Sound.play('cast');
+  }
+
+  function landCast() {
+    mode = 'wait';
+    bobber = { x: castTo.x, y: castTo.y, dip: 0 };
+    pending = pickFish(state.realm, zoneFromPower(castPower), state.bait);
+    const lvlFactor = clamp(1 - state.level * 0.006, 0.7, 1);
+    waitT = (1.5 + Math.random() * 2.0) * lvlFactor;
+    nibbles = [];
+    const n = 1 + Math.floor(Math.random() * 2);
+    const base = 1.5 + Math.random() * 2.0;
+    for (let i = 0; i < n; i++) nibbles.push(waitT * (0.25 + 0.5 * (i + 1) / (n + 1)));
+    nibbles.sort((a, b) => a - b);
+    ripples.push({ x: bobber.x, y: bobber.y, t: 0, max: 0.9, maxR: 50 });
+    spawnSplash(bobber.x, bobber.y, 8, 0xdff6ff, 0.6);
+    Sound.play('splash');
+    state.stats.casts++;
+  }
+
+  function startBite() {
+    if (!pending) { mode = 'after'; afterT = 0.5; return; }
+    mode = 'bite';
+    biteMax = clamp(1.2 - state.level * 0.022 - pending.tier * 0.055, 0.55, 1.05);
+    biteT = biteMax;
+    if (bobber) { bobber.dip = 13; ripples.push({ x: bobber.x, y: bobber.y, t: 0, max: 0.9, maxR: 64 }); spawnSplash(bobber.x, bobber.y, 6, 0xdff6ff, 0.5); }
+    Sound.play('bite');
+  }
+
+  function hookBite() {
+    if (mode !== 'bite' || !pending) return;
+    const sp = pending;
+    startFight(sp);
+  }
+
+  function missBite() {
+    mode = 'after'; afterT = 0.7;
+    state.stats.missed++;
+    Sound.play('lose');
+    toast('It slipped off the hook…', 'warn');
+    if (bobber) { ripples.push({ x: bobber.x, y: bobber.y, t: 0, max: 0.9, maxR: 44 }); }
+    bobber = null; pending = null;
+  }
+
+  /* ------------------------------------------------------------
+     FIGHT
+     ------------------------------------------------------------ */
+  function startFight(sp) {
+    mode = 'fight'; fightTime = 0; fightBubbleT = 0.1;
+    const d = difficultyOf(sp);
+    mini = Minigames.create(sp.style, { d: d, tier: sp.tier, sp: sp });
+    buildFightPanel(sp);
+    hooked = sp;
+    // hooked fish sprite
+    if (hookedSprite) { try { fxLayer.removeChild(hookedSprite); hookedSprite.destroy({ texture: false, textureSource: false }); } catch (e) { } hookedSprite = null; }
+    hookedSprite = new PIXI.Sprite(Art.getFishTexture(sp));
+    hookedSprite.anchor.set(0.5);
+    hookedBaseW = clamp(104 + sp.tier * 30, 104, 224);
+    const baseS = hookedBaseW / 360;
+    hookedSprite.scale.set(-baseS, baseS);
+    hookedSprite.position.set(bobber.x, Math.min(bobber.y, 372));
+    fxLayer.addChild(hookedSprite);
+    hudEl.classList.add('fighting');
+    Sound.play('hook');
+  }
+  function buildFightPanel(sp) {
+    fightLayer.removeChildren();
+    const c = new PIXI.Container();
+    const pg = new PIXI.Graphics();
+    c.addChild(pg);
+    panelPg = pg;
+    const styleName = STYLES[sp.style].name.toUpperCase();
+    const t1 = new PIXI.Text({ text: styleName, style: { fontFamily: FONT, fontSize: 17, fill: '#7fe8ff', fontWeight: 'bold', letterSpacing: 2 } });
+    t1.position.set(BOX.x + 26, BOX.y + 24); t1.anchor.set(0, 0.5);
+    const tier = TIERS[sp.tier];
+    const t2 = new PIXI.Text({ text: sp.name + '  •  ' + tier.name.toUpperCase(), style: { fontFamily: FONT, fontSize: 15, fill: tier.color, fontWeight: 'bold', letterSpacing: 1 } });
+    t2.anchor.set(1, 0.5); t2.position.set(BOX.x + BOX.w - 26, BOX.y + 24);
+    c.addChild(t1); c.addChild(t2);
+    mini.view.position.set(INNER.x, INNER.y);
+    c.addChild(mini.view);
+    fightLayer.addChild(c);
+  }
+
+  function drawPanelFrame() {
+    if (!panelPg || !mini) return;
+    const g = panelPg; g.clear();
+    g.roundRect(BOX.x, BOX.y, BOX.w, BOX.h, 18).fill({ color: 0x0a1220, alpha: 0.9 });
+    g.roundRect(BOX.x, BOX.y, BOX.w, BOX.h, 18).stroke({ width: 2, color: 0x7fe8ff, alpha: 0.45 });
+    g.roundRect(INNER.x - 8, INNER.y - 6, INNER.w + 16, INNER.h + 12, 12).fill({ color: 0x060c16, alpha: 0.55 });
+    // progress bar
+    const px = BOX.x + 24, py = BOX.y + BOX.h - 30, pw = 512, ph = 10;
+    g.roundRect(px, py, pw, ph, ph / 2).fill({ color: 0x101a2a, alpha: 0.95 });
+    const p = clamp(mini.progress || 0, 0, 1);
+    if (p > 0.004) g.roundRect(px, py, Math.max(ph, pw * p), ph, ph / 2).fill({ color: 0x7fe8ff, alpha: 0.95 });
+    g.roundRect(px, py, pw, ph, ph / 2).stroke({ width: 1.5, color: 0x7fe8ff, alpha: 0.5 });
+  }
+
+  function cleanupFight() {
+    mini = null; panelPg = null;
+    fightLayer.removeChildren();
+    if (hookedSprite) { try { fxLayer.removeChild(hookedSprite); hookedSprite.destroy({ texture: false, textureSource: false }); } catch (e) { } hookedSprite = null; }
+    hooked = null;
+    hudEl.classList.remove('fighting');
+  }
+
+  function resolveFight() {
+    if (!mini || !hooked) return;
+    const sp = hooked;
+    const win = mini.won;
+    const style = sp.style;
+    if (win) {
+      cleanupFight();
+      bobber = null; pending = null;
+      const res = computeCatch(sp);
+      mode = 'result';
+      showResult(res);
+    } else {
+      cleanupFight();
+      bobber = null; pending = null;
+      mode = 'after'; afterT = 0.75;
+      state.stats.lost++;
+      Sound.play('lose');
+      toast(style === 'duel' || sp.tier >= 3 ? 'The legend broke free!' : 'It got away!', 'warn');
+      save();
+    }
+  }
+
+  /* ------------------------------------------------------------
+     CATCH RESOLUTION
+     ------------------------------------------------------------ */
+  function weightedIndex(weights) {
+    let total = 0; for (const w of weights) total += w;
+    let roll = Math.random() * total;
+    for (let i = 0; i < weights.length; i++) { roll -= weights[i]; if (roll <= 0) return i; }
+    return weights.length - 1;
+  }
+
+  function computeCatch(sp) {
+    const r = rod();
+    const sizeSpan = sp.smax - sp.smin;
+    const expo = Math.max(1.15, 1.85 - r.quality * 0.5);
+    const size = sp.smin + sizeSpan * Math.pow(Math.random(), expo);
+    const k = D.SHAPE_WEIGHT_K[sp.shape] || 2.2e-5;
+    const weight = Math.pow(size, 3) * k * (0.85 + Math.random() * 0.3);
+
+    const qw = [18, 34, 28, 14, 6].map((w, i) => w * Math.pow(1 + r.quality * 0.9, i));
+    const qIdx = weightedIndex(qw);
+    const vw = [92, 3.2 + r.quality * 2.6, 2.8 + r.quality * 1.8, 1.1 + r.quality * 1.1, 0.4 + r.quality * 0.8];
+    const vIdx = weightedIndex(vw);
+    const quality = QUALITIES[qIdx], variant = VARIANTS[vIdx];
+
+    const sizeNorm = (size - sp.smin) / (sizeSpan || 1);
+    const coins = Math.max(1, Math.round(sp.value * (0.6 + 0.7 * sizeNorm) * quality.mult * variant.mult * (1 + r.luck * 0.18)));
+    const e = state.comp[sp.id] || (state.comp[sp.id] = { count: 0, maxSize: 0, maxWeight: 0, bestQuality: -1, variants: {}, first: false });
+    const isNew = !(e.count > 0);
+    const newRecord = !isNew && size > e.maxSize;
+    let xp = Math.round(sp.xp * (1 + qIdx * 0.12) * (1 + r.luck * 0.35));
+    if (isNew) xp += 150;
+
+    e.count++;
+    if (size > e.maxSize) { e.maxSize = size; e.maxWeight = weight; }
+    if (qIdx > e.bestQuality) e.bestQuality = qIdx;
+    e.variants[variant.id] = true;
+
+    state.coins += coins;
+    state.stats.catches++;
+    addXp(xp);
+    save();
+    updateHud();
+    return { sp, size, weight, quality, variant, qIdx, vIdx, coins, xp, isNew, newRecord };
+  }
+
+  function addXp(amount) {
+    state.xp += amount;
+    let leveled = false, lastLv = state.level;
+    while (state.level < 40 && state.xp >= xpNeed(state.level)) {
+      state.xp -= xpNeed(state.level);
+      state.level++;
+      leveled = true; lastLv = state.level;
+    }
+    if (leveled) onLevelUp(lastLv);
+  }
+
+  function onLevelUp(lv) {
+    Sound.play('levelup');
+    toast(`LEVEL UP — Lv ${lv}!`, 'gold');
+    for (const r of REALMS) if (r.level === lv) toast(`New realm unlocked: ${r.name}`, 'cyan');
+    for (const k in STYLES) if (STYLES[k].level === lv) toast(`New technique: ${STYLES[k].name}`, 'cyan');
+    for (const r of RODS) if (r.level === lv && r.cost > 0) toast(`New rod available in Tackle: ${r.name}`, 'gold');
+  }
+
+  /* ------------------------------------------------------------
+     RESULT MODAL
+     ------------------------------------------------------------ */
+  function showResult(res) {
+    const sp = res.sp, tier = TIERS[sp.tier], qual = res.quality, varnt = res.variant;
+    const badges = [];
+    if (res.isNew) badges.push('<span class="badge new">NEW SPECIES</span>');
+    if (res.newRecord) badges.push('<span class="badge rec">NEW RECORD</span>');
+    if (varnt.id !== 'normal') badges.push(`<span class="badge var" style="color:${varnt.color};border-color:${varnt.color}66">${varnt.name.toUpperCase()}</span>`);
+    const html = `<div class="result">
+      <div class="badges">${badges.join('')}</div>
+      <h2 style="color:${tier.color}">${sp.name}</h2>
+      <div class="result-sub">${tier.name} &nbsp;•&nbsp; ${REALM_BY_ID[sp.realm].name}</div>
+      <div class="result-art"><canvas id="resultCanvas" width="420" height="233"></canvas></div>
+      <div class="stat-grid">
+        <div><span>Length</span><b>${fmtSize(res.size)}</b></div>
+        <div><span>Weight</span><b>${fmtWeight(res.weight)}</b></div>
+        <div><span>Quality</span><b style="color:${qual.color}">${qual.name}</b></div>
+        <div><span>Value</span><b class="gold">+${fmt(res.coins)} coins</b></div>
+        <div><span>XP</span><b class="cyan">+${fmt(res.xp)} XP</b></div>
+        <div><span>Technique</span><b>${STYLES[sp.style].name}</b></div>
+      </div>
+      <p class="lore">${sp.desc}</p>
+      <button class="primary" id="resultContinue">Continue</button>
+    </div>`;
+    openModal('result', html, true);
+    const cv = document.getElementById('resultCanvas');
+    if (cv) Art.drawFishInto(cv.getContext('2d'), sp, 0, 0, cv.width, cv.height);
+    const btn = document.getElementById('resultContinue');
+    if (btn) btn.onclick = () => { Sound.play('click'); closeModal(); };
+    if (sp.tier >= 3) Sound.play('rare');
+  }
+
+  /* ------------------------------------------------------------
+     MODAL SYSTEM
+     ------------------------------------------------------------ */
+  function openModal(id, html, locked) {
+    if (mode === 'fight' && id !== 'result' && id !== 'help') return;
+    modalOpen = id; modalLocked = !!locked;
+    sheet.className = 'sheet sheet-' + id;
+    sheet.innerHTML = html;
+    sheet.scrollTop = 0;
+    modalRoot.classList.remove('hidden');
+    Sound.play('click');
+  }
+  function closeModal() {
+    if (!modalOpen) return;
+    modalOpen = null; modalLocked = false;
+    modalRoot.classList.add('hidden');
+    sheet.innerHTML = '';
+    if (mode === 'result') { mode = 'idle'; bobber = null; pending = null; }
+    updateHud();
+  }
+
+  /* ------------------------------------------------------------
+     ATLAS
+     ------------------------------------------------------------ */
+  function openAtlas() {
+    const cards = REALMS.map(r => {
+      const caught = SPECIES_BY_REALM[r.id].filter(sp => compHas(sp.id)).length;
+      const locked = state.level < r.level;
+      const here = r.id === state.realm;
+      return `<div class="realm-card ${locked ? 'locked' : ''} ${here ? 'current' : ''}" data-realm="${r.id}">
+        <canvas class="realm-thumb" width="320" height="180" data-bg="${r.id}"></canvas>
+        <div class="realm-body">
+          <div class="realm-name">${r.name}${here ? ' <em>· here</em>' : ''}</div>
+          <div class="realm-tag">${r.tag}</div>
+          <div class="realm-desc">${r.desc}</div>
+          <div class="realm-meta"><span>Lv ${r.level}+</span><span>${caught}/7 caught</span><span class="${locked ? 'locked-txt' : 'go'}">${locked ? 'LOCKED' : (here ? 'CURRENT' : 'TRAVEL →')}</span></div>
+        </div>
+      </div>`;
+    }).join('');
+    openModal('atlas', `<div class="modal-head"><h2>World Atlas</h2><div class="head-note">${REALMS.length} realms · ${SPECIES.length} species</div><button class="xbtn" data-close>✕</button></div>
+      <div class="realm-grid">${cards}</div>`);
+    sheet.querySelectorAll('canvas[data-bg]').forEach(cv => {
+      Art.drawBackgroundInto(cv.getContext('2d'), REALM_BY_ID[cv.dataset.bg], 0, 0, cv.width, cv.height);
+    });
+    sheet.querySelectorAll('.realm-card').forEach(el => {
+      el.addEventListener('click', () => {
+        const r = REALM_BY_ID[el.dataset.realm];
+        if (state.level < r.level) { toast(`Reach Lv ${r.level} to travel to ${r.name}.`, 'warn'); return; }
+        if (state.realm === r.id) { closeModal(); return; }
+        closeModal();
+        travel(r.id);
+      });
+    });
+  }
+
+  /* ------------------------------------------------------------
+     COMPENDIUM
+     ------------------------------------------------------------ */
+  function compendiumHtml() {
+    const total = SPECIES.length, caught = caughtCount();
+    const tabs = `<div class="tabs"><button class="tab ${compFilter === 'all' ? 'active' : ''}" data-filter="all">All realms</button>` +
+      REALMS.map(r => `<button class="tab ${compFilter === r.id ? 'active' : ''}" data-filter="${r.id}">${r.name}</button>`).join('') + `</div>`;
+    const list = SPECIES.filter(sp => compFilter === 'all' || sp.realm === compFilter);
+    const cards = list.map(sp => {
+      const e = state.comp[sp.id]; const has = !!(e && e.count > 0); const tier = TIERS[sp.tier];
+      return `<div class="fish-card ${has ? 'caught' : 'uncaught'} ${sp.id === compSelected ? 'sel' : ''}" data-fish-card="${sp.id}">
+        <canvas width="128" height="72" data-fish="${sp.id}" data-sil="${has ? 0 : 1}"></canvas>
+        <div class="fc-tier" style="background:${tier.color};box-shadow:0 0 7px ${tier.color}, 0 0 0 1.5px rgba(0,0,0,.55)"></div>
+        <div class="fc-name" style="color:${has ? tier.color : '#5b6b80'}">${has ? sp.name : '???'}</div>
+        ${has ? `<div class="fc-count">×${e.count}</div>` : ''}
+      </div>`;
+    }).join('');
+
+    const sp = SPECIES_BY_ID[compSelected] || SPECIES[0];
+    const e = state.comp[sp.id]; const has = !!(e && e.count > 0);
+    const tier = TIERS[sp.tier], realmR = REALM_BY_ID[sp.realm], st = STYLES[sp.style];
+    const bait = BAITS.find(b => b.id === sp.bait), depth = DEPTHS_BY_ID[sp.depth];
+    const minLvl = minLevelOf(sp);
+    const variantsFound = has ? VARIANTS.filter(v => v.id !== 'normal' && e.variants[v.id]).map(v => v.name).join(', ') : '';
+    const detail = `<div class="detail">
+      <div class="detail-art"><canvas width="320" height="178" data-fish="${sp.id}" data-sil="${has ? 0 : 1}"></canvas></div>
+      <h3 style="color:${has ? tier.color : '#93a4b8'}">${has ? sp.name : '???'}</h3>
+      <div class="d-chips">
+        <span class="tier-chip" style="background:${tier.color}22;color:${tier.color};border-color:${tier.color}66">${tier.name}</span>
+        <span class="tier-chip" style="background:#ffffff10;color:#cfe0f0;border-color:#ffffff22">${st.name}</span>
+      </div>
+      <div class="d-lore">${has ? sp.desc : 'Not yet caught. Every fish in this compendium can be found — match the realm, depth and bait.'}</div>
+      <div class="d-rows">
+        <div><span>Realm</span><b>${realmR.name}</b></div>
+        <div><span>Depth</span><b>${depth.name}</b></div>
+        <div><span>Preferred bait</span><b><i class="dot" style="background:${bait.color}"></i>${bait.name}</b></div>
+        <div><span>Min level</span><b>Lv ${minLvl}+</b></div>
+        <div><span>Technique</span><b>${st.name}${state.level < st.level ? ` (unlocks Lv ${st.level})` : ''}</b></div>
+        <div><span>Size range</span><b>${sp.smin}–${sp.smax} cm</b></div>
+        <div class="wide"><span>How to land it</span><b class="small">${st.blurb}</b></div>
+        ${has ? `<div><span>Caught</span><b>×${e.count}</b></div>
+          <div><span>Record</span><b>${fmtSize(e.maxSize)}</b></div>
+          <div><span>Weight</span><b>${fmtWeight(e.maxWeight)}</b></div>
+          <div><span>Best quality</span><b style="color:${QUALITIES[Math.max(0, e.bestQuality)].color}">${QUALITIES[Math.max(0, e.bestQuality)].name}</b></div>
+          <div class="wide"><span>Variants found</span><b>${variantsFound || 'None yet'}</b></div>` : ''}
+      </div>
+    </div>`;
+
+    return `<div class="modal-head"><h2>Fish Compendium</h2><div class="head-note">${caught} / ${total} species discovered</div><button class="xbtn" data-close>✕</button></div>
+      <div class="comp-progress"><i style="width:${(caught / total * 100).toFixed(1)}%"></i></div>
+      ${tabs}
+      <div class="comp-layout"><div class="fish-grid">${cards}</div>${detail}</div>`;
+  }
+
+  function decorateCompendium() {
+    sheet.querySelectorAll('canvas[data-fish]').forEach(cv => {
+      const sp = SPECIES_BY_ID[cv.dataset.fish];
+      if (!sp) return;
+      Art.drawFishInto(cv.getContext('2d'), sp, 0, 0, cv.width, cv.height, { silhouette: cv.dataset.sil === '1' });
+    });
+    sheet.querySelectorAll('[data-filter]').forEach(b => {
+      b.addEventListener('click', () => { compFilter = b.dataset.filter; Sound.play('click'); refreshCompendium(); });
+    });
+    sheet.querySelectorAll('[data-fish-card]').forEach(el => {
+      el.addEventListener('click', () => { compSelected = el.dataset.fishCard; Sound.play('click'); refreshCompendium(); });
+    });
+  }
+  function refreshCompendium() {
+    sheet.innerHTML = compendiumHtml();
+    decorateCompendium();
+    const sel = sheet.querySelector('.fish-card.sel');
+    if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: 'nearest' });
+  }
+  function openCompendium() {
+    if (!compSelected) {
+      for (const sp of SPECIES) { if (!compHas(sp.id)) { compSelected = sp.id; break; } }
+      if (!compSelected) compSelected = SPECIES[0].id;
+    }
+    if (modalOpen === 'compendium') { refreshCompendium(); return; }
+    openModal('compendium', compendiumHtml());
+    decorateCompendium();
+  }
+
+  /* ------------------------------------------------------------
+     TACKLE SHOP
+     ------------------------------------------------------------ */
+  function shopHtml() {
+    const rods = RODS.map((r, i) => {
+      const owned = i <= state.rod;
+      const isNext = i === state.rod + 1;
+      let action;
+      if (owned) action = `<span class="owned ${i === state.rod ? 'active' : ''}">${i === state.rod ? 'EQUIPPED' : 'OWNED'}</span>`;
+      else if (!isNext) action = `<span class="locked">Buy the previous rod first</span>`;
+      else {
+        const can = state.level >= r.level && state.coins >= r.cost;
+        action = `<button class="buy ${can ? '' : 'disabled'}" data-buy-rod="${i}">${fmt(r.cost)} c${state.level < r.level ? ` · Lv ${r.level}` : ''}</button>`;
+      }
+      return `<div class="shop-item ${owned ? 'owned' : ''}">
+        <div class="si-head"><b>${r.name}</b>${action}</div>
+        <div class="si-desc">${r.desc}</div>
+        <div class="si-stats"><span>Fight ease +${Math.round(r.ease * 100)}%</span><span>Quality +${Math.round(r.quality * 100)}%</span><span>Luck +${Math.round(r.luck * 100)}%</span></div>
+      </div>`;
+    }).join('');
+    const baits = BAITS.map(b => {
+      const owned = state.baits.includes(b.id);
+      const active = state.bait === b.id;
+      let btn;
+      if (owned) btn = `<button class="${active ? 'owned active' : 'owned'}" data-select-bait="${b.id}">${active ? 'SELECTED' : 'SELECT'}</button>`;
+      else {
+        const can = state.level >= b.level && state.coins >= b.cost;
+        btn = `<button class="buy ${can ? '' : 'disabled'}" data-buy-bait="${b.id}">${fmt(b.cost)} c${state.level < b.level ? ` · Lv ${b.level}` : ''}</button>`;
+      }
+      return `<div class="shop-item bait-item ${active ? 'active' : ''}">
+        <div class="si-head"><b><i class="dot" style="background:${b.color}"></i>${b.name}</b>${btn}</div>
+        <div class="si-desc">${b.desc}</div>
+      </div>`;
+    }).join('');
+    return `<div class="modal-head"><h2>Tackle Shop</h2><div class="head-note gold">◆ ${fmt(state.coins)} coins</div><button class="xbtn" data-close>✕</button></div>
+      <div class="shop-cols">
+        <div class="shop-col"><h4>Rods</h4>${rods}</div>
+        <div class="shop-col"><h4>Bait <small>— unlock once, use forever</small></h4>${baits}</div>
+      </div>`;
+  }
+  function refreshShop() {
+    sheet.innerHTML = shopHtml();
+    sheet.scrollTop = 0;
+    decorateShop();
+  }
+  function openShop() {
+    if (modalOpen === 'shop') { refreshShop(); return; }
+    openModal('shop', shopHtml());
+    decorateShop();
+  }
+  function decorateShop() {
+    sheet.querySelectorAll('[data-buy-rod]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const i = parseInt(btn.dataset.buyRod, 10);
+        const r = RODS[i];
+        if (!r) return;
+        if (i !== state.rod + 1) { toast('Buy rods in order.', 'warn'); return; }
+        if (state.level < r.level) { toast(`Requires Lv ${r.level}.`, 'warn'); return; }
+        if (state.coins < r.cost) { toast('Not enough coins.', 'warn'); return; }
+        state.coins -= r.cost; state.rod = i;
+        Sound.play('coin'); toast(`Equipped ${r.name}!`, 'gold');
+        save(); updateHud(); refreshShop();
+      });
+    });
+    sheet.querySelectorAll('[data-buy-bait]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const b = BAITS.find(x => x.id === btn.dataset.buyBait);
+        if (!b) return;
+        if (state.baits.includes(b.id)) return;
+        if (state.level < b.level) { toast(`Requires Lv ${b.level}.`, 'warn'); return; }
+        if (state.coins < b.cost) { toast('Not enough coins.', 'warn'); return; }
+        state.coins -= b.cost; state.baits.push(b.id); state.bait = b.id;
+        Sound.play('coin'); toast(`Unlocked and selected: ${b.name}`, 'gold');
+        save(); updateHud(); refreshShop();
+      });
+    });
+    sheet.querySelectorAll('[data-select-bait]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.bait = btn.dataset.selectBait; save(); updateHud(); refreshShop();
+        Sound.play('click');
+      });
+    });
+  }
+
+  /* ------------------------------------------------------------
+     HELP
+     ------------------------------------------------------------ */
+  function helpHtml() {
+    const styleRows = Object.keys(STYLES).map(k => {
+      const s = STYLES[k];
+      const ok = state.level >= s.level;
+      return `<div class="help-style ${ok ? '' : 'locked'}"><b>${s.name}</b><span>Lv ${s.level}${ok ? ' ✓' : ''}</span><em>${s.blurb}</em></div>`;
+    }).join('');
+    return `<div class="modal-head"><h2>How to Fish</h2><button class="xbtn" data-close>✕</button></div>
+      <div class="help">
+        <p class="help-goal"><b>The goal:</b> catch all ${SPECIES.length} species across ${REALMS.length} worlds and complete the Compendium.</p>
+        <ol class="help-steps">
+          <li><b>Pick a bait</b> on the bottom rail. Each fish prefers a specific bait — check the Compendium for hotspots.</li>
+          <li><b>Hold mouse / SPACE</b> on the water to charge a cast, then release. Short casts reach the <b>Shallows</b>, medium the <b>Midwater</b>, long casts the <b>Deep</b>. Rarer fish live deeper.</li>
+          <li>Wait for the bite. When <b>!</b> appears, <b>click / SPACE</b> fast to set the hook.</li>
+          <li>Win the minigame to land the fish. Its style depends on the species, and its difficulty scales with fish tier, realm and your level + rod.</li>
+          <li><b>Bait types</b> matter: each fish lists its preferred bait in the Compendium (even before you catch it). Commons and uncommons split across the realm's two baits, rares prefer the realm's secondary bait, legendaries prefer its primary bait, and <b>mythics only bite Spirit Bait</b>.</li>
+        </ol>
+        <h3>Techniques</h3>
+        <div class="help-styles">${styleRows}</div>
+        <p class="help-foot">Coins buy rods (easier fights, better quality and luck) and permanent bait unlocks. Progress saves automatically. Press ESC to close menus. Song of the Catch uses ←/→ or A/D plus SPACE. Sound on/off is the ♪ button.</p>
+      </div>`;
+  }
+  function openHelp(lock) {
+    openModal('help', helpHtml(), lock);
+  }
+
+  /* ------------------------------------------------------------
+     UPDATE PLAY
+     ------------------------------------------------------------ */
+  function updatePlay(dt) {
+    if (mode === 'charge') {
+      chargeT += dt;
+      power = clamp(chargeT / 0.85, 0.05, 1);
+    } else if (mode === 'cast') {
+      castT += dt;
+      if (castT >= 0.55) landCast();
+    } else if (mode === 'wait') {
+      if (bobber) bobber.dip = Math.max(0, bobber.dip - dt * 26);
+      waitT -= dt;
+      if (nibbles.length && waitT <= nibbles[0]) {
+        nibbles.shift();
+        if (bobber) {
+          bobber.dip = 7;
+          ripples.push({ x: bobber.x, y: bobber.y, t: 0, max: 0.7, maxR: 32 });
+          spawnSplash(bobber.x, bobber.y, 3, 0xdff6ff, 0.35);
+        }
+        Sound.play('nibble');
+      }
+      if (waitT <= 0) startBite();
+    } else if (mode === 'bite') {
+      biteT -= dt;
+      if (bobber) bobber.dip = 13 + Math.sin(time * 26) * 1.5;
+      if (biteT <= 0) missBite();
+    } else if (mode === 'fight') {
+      fightTime += dt;
+      if (mini) {
+        mini.update(dt);
+        if (mini.finished) resolveFight();
+      }
+      if (mode === 'fight') {
+        fightBubbleT -= dt;
+        if (fightBubbleT <= 0 && hookedSprite) {
+          fightBubbleT = 0.2;
+          splashes.push({
+            x: hookedSprite.x + (Math.random() - 0.5) * 70, y: Math.min(bobber ? bobber.y : 372, 380) + Math.random() * 26,
+            vx: (Math.random() - 0.5) * 20, vy: -(18 + Math.random() * 34), life: 0.8, max: 0.8,
+            col: 0xa8ecff, size: 1.6 + Math.random() * 2.6, grav: -30
+          });
+        }
+      }
+    } else if (mode === 'after') {
+      afterT -= dt;
+      if (afterT <= 0) { mode = 'idle'; }
+    }
+  }
+
+  /* ------------------------------------------------------------
+     RENDER PLAY
+     ------------------------------------------------------------ */
+  function updateRod(dt) {
+    let target = -0.95, lenTarget = Art.ROD_LEN;
+    if (mode === 'charge') { target = -1.28; lenTarget = Art.ROD_LEN * (1 - 0.13 * power); }
+    else if (mode === 'cast') { target = -0.45; }
+    else if (mode === 'wait') { target = -1.02 + Math.sin(time * 1.2) * 0.02; }
+    else if (mode === 'bite') { target = -1.08 + Math.sin(time * 30) * 0.03; }
+    else if (mode === 'fight') { target = -0.78 + Math.sin(time * 3.1) * 0.05; }
+    rodAngle += (target - rodAngle) * Math.min(1, dt * 12);
+    rodLenCur += (lenTarget - rodLenCur) * Math.min(1, dt * 10);
+    tipPos.x = HAND.x + Math.cos(rodAngle) * rodLenCur;
+    tipPos.y = HAND.y + Math.sin(rodAngle) * rodLenCur;
+  }
+
+  function drawRod(g) {
+    const dx = tipPos.x - HAND.x, dy = tipPos.y - HAND.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len, ny = dx / len;
+    const bend = mode === 'fight' ? 16 + Math.sin(time * 9) * 6 : mode === 'charge' ? 8 + power * 26 : 10;
+    const cx = (HAND.x + tipPos.x) / 2 + nx * bend;
+    const cy = (HAND.y + tipPos.y) / 2 + ny * bend;
+    g.moveTo(HAND.x, HAND.y); g.quadraticCurveTo(cx, cy, tipPos.x, tipPos.y);
+    g.stroke({ width: 6, color: 0x241710, alpha: 0.96, cap: 'round' });
+    g.moveTo(HAND.x, HAND.y); g.quadraticCurveTo(cx, cy, tipPos.x, tipPos.y);
+    g.stroke({ width: 2.4, color: 0xc0925a, alpha: 0.95, cap: 'round' });
+    g.circle(HAND.x - 4, HAND.y + 7, 7).fill({ color: 0x16100b, alpha: 1 });
+    g.circle(HAND.x - 4, HAND.y + 7, 3.4).fill({ color: 0x93a7bc, alpha: 1 });
+    g.circle(tipPos.x, tipPos.y, 3.2).fill({ color: 0xffd166, alpha: 0.95 });
+  }
+
+  function drawBobber(g, x, y) {
+    g.moveTo(x, y - 22).lineTo(x, y - 7).stroke({ width: 2.4, color: 0xf2f5f8, alpha: 0.9, cap: 'round' });
+    g.circle(x, y, 9).fill({ color: 0xf2f5f8, alpha: 1 });
+    g.moveTo(x - 9, y); g.arc(x, y, 9, Math.PI, Math.PI * 2); g.closePath(); g.fill({ color: 0xff4757, alpha: 1 });
+    g.circle(x, y, 9).stroke({ width: 1.5, color: 0x1a2430, alpha: 0.65 });
+    g.circle(x - 3, y - 3.5, 2.2).fill({ color: 0xffffff, alpha: 0.85 });
+  }
+
+  function drawLine(g, x0, y0, x1, y1, sag) {
+    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2 + sag;
+    g.moveTo(x0, y0); g.quadraticCurveTo(mx, my, x1, y1);
+    g.stroke({ width: 1.6, color: 0xe8f4ff, alpha: 0.6, cap: 'round' });
+  }
+
+  function renderPlay(dt) {
+    updateRod(dt);
+    const g = hudGfx; g.clear();
+
+    // water shimmer
+    for (let i = 0; i < 5; i++) {
+      const y = HORIZON + 46 + i * 82 + Math.sin(time * 0.6 + i * 1.3) * 6;
+      g.moveTo(0, y);
+      for (let x = 0; x <= W; x += 160) g.lineTo(x, y + Math.sin(x * 0.006 + time * 0.7 + i) * 7);
+      g.stroke({ width: 2 + (i % 2) * 1.5, color: accentNum, alpha: 0.05 });
+    }
+
+    const showZones = mode === 'idle' || mode === 'charge' || mode === 'cast' || mode === 'wait' || mode === 'bite';
+    // depth dividers
+    if (showZones) {
+      for (const dx of [X_DIV1, X_DIV2]) {
+        for (let y = HORIZON + 26; y < 636; y += 28) { g.moveTo(dx, y); g.lineTo(dx, y + 12); }
+        g.stroke({ width: 2, color: accentNum, alpha: 0.17 });
+      }
+    }
+
+    // ripples
+    for (const r of ripples) {
+      const p = clamp(r.t / r.max, 0, 1);
+      const rx = 10 + p * r.maxR;
+      g.ellipse(r.x, r.y, rx, rx * 0.36).stroke({ width: 2.2, color: 0xdff6ff, alpha: (1 - p) * 0.55 });
+    }
+    // splash particles
+    for (const s of splashes) {
+      g.circle(s.x, s.y, s.size * clamp(s.life / s.max, 0, 1)).fill({ color: s.col, alpha: clamp(s.life / s.max, 0, 1) * 0.9 });
+    }
+
+    // cast / bobber visuals
+    if (mode === 'cast') {
+      const p = clamp(castT / 0.55, 0, 1);
+      const bx = castFrom.x + (castTo.x - castFrom.x) * p;
+      const by = castFrom.y + (castTo.y - castFrom.y) * p - Math.sin(p * Math.PI) * 96;
+      drawLine(g, tipPos.x, tipPos.y, bx, by, 6);
+      drawBobber(g, bx, by);
+    } else if (bobber && (mode === 'wait' || mode === 'bite' || mode === 'fight')) {
+      const by = bobber.y + (bobber.dip || 0) + (mode === 'wait' ? Math.sin(time * 2.2) * 1.6 : 0);
+      if (mode === 'fight' && hookedSprite) {
+        const sw = Math.sin(time * 2.7) * 24 + Math.sin(time * 7.1) * 5;
+        const baseY = Math.min(bobber.y, 372);
+        hookedSprite.x = bobber.x + sw;
+        hookedSprite.y = baseY + Math.abs(Math.sin(time * 4.2)) * -8 + 4;
+        hookedSprite.rotation = Math.sin(time * 3.5) * 0.11 + Math.sin(time * 9) * 0.03;
+        const baseS = hookedBaseW / 360;
+        hookedSprite.scale.set(-baseS, baseS * (1 + Math.sin(time * 5.5) * 0.035));
+        const mouthX = hookedSprite.x - hookedBaseW * 0.34;
+        const mouthY = hookedSprite.y + 4;
+        drawLine(g, tipPos.x, tipPos.y, mouthX, mouthY, 4 + Math.sin(time * 7) * 5);
+        // surface splash arcs
+        const sy = Math.min(bobber.y, 392);
+        const sw2 = Math.abs(Math.sin(time * 4.2));
+        g.ellipse(hookedSprite.x, sy + 18, 24 + sw2 * 16, 7 + sw2 * 3).stroke({ width: 2, color: 0xdff6ff, alpha: 0.3 + sw2 * 0.3 });
+      } else {
+        drawLine(g, tipPos.x, tipPos.y, bobber.x, by - 20, 14 + Math.sin(time * 2) * 3);
+        drawBobber(g, bobber.x, by);
+      }
+      // bite ring
+      if (mode === 'bite') {
+        const p = clamp(1 - biteT / biteMax, 0, 1);
+        const rr = 44 - 30 * p;
+        g.circle(bobber.x, bobber.y - 8, rr).stroke({ width: 3, color: 0xffd166, alpha: 0.9 });
+        g.circle(bobber.x, bobber.y - 8, rr + 5).stroke({ width: 6, color: 0xffd166, alpha: 0.18 });
+      }
+    }
+
+    drawRod(g);
+
+    // charging power meter + landing preview
+    if (mode === 'charge') {
+      const zCol = power < 0.34 ? 0x5fe08a : power < 0.67 ? 0x7fe8ff : 0xb69cff;
+      const lx = 250 + power * 850, ly = 452 - power * 120;
+      g.ellipse(lx, ly, 30 + Math.sin(time * 8) * 4, 11).stroke({ width: 2.5, color: zCol, alpha: 0.9 });
+      g.ellipse(lx, ly, 8, 4).stroke({ width: 2, color: zCol, alpha: 0.8 });
+      const gx = 440, gy = 590, gw = 400;
+      g.roundRect(gx, gy, gw, 14, 7).fill({ color: 0x0a1220, alpha: 0.82 });
+      g.roundRect(gx, gy, Math.max(14, gw * clamp(power, 0.03, 1)), 14, 7).fill({ color: zCol, alpha: 0.95 });
+      for (let i = 1; i <= 2; i++) g.moveTo(gx + gw * i / 3, gy - 4).lineTo(gx + gw * i / 3, gy + 18).stroke({ width: 2, color: 0xf2f5f8, alpha: 0.42 });
+      g.roundRect(gx, gy, gw, 14, 7).stroke({ width: 1.5, color: 0x7fe8ff, alpha: 0.5 });
+    }
+
+    // labels & text
+    const zAlpha = mode === 'fight' || mode === 'result' ? 0 : (mode === 'wait' || mode === 'bite' ? 0.28 : 0.55);
+    zoneLabels.forEach(t => { t.alpha = zAlpha; });
+
+    let hint = '';
+    if (mode === 'idle') hint = `HOLD mouse / SPACE to charge a cast  •  Bait: ${(BAITS.find(b => b.id === state.bait) || {}).name || ''}  •  Deeper casts reach rarer water`;
+    else if (mode === 'charge') hint = 'RELEASE to cast!';
+    else if (mode === 'wait') hint = 'Wait for a bite…';
+    else if (mode === 'bite') hint = 'CLICK / SPACE to set the hook!';
+    hintText.text = hint;
+    hintText.alpha = hint ? 0.95 : 0;
+    if (hint) {
+      const tw = Math.min(860, hintText.width + 46);
+      g.roundRect(640 - tw / 2, 613, tw, 30, 15).fill({ color: 0x060c16, alpha: 0.42 });
+    }
+    if (mode === 'bite' && bobber) {
+      biteText.alpha = 1;
+      biteText.position.set(bobber.x, bobber.y - 46 - 6 * Math.sin(time * 22));
+      const sc = 1 + 0.16 * Math.sin(time * 24);
+      biteText.scale.set(sc);
+    } else {
+      biteText.alpha = 0;
+    }
+
+    if (mode === 'fight') drawPanelFrame();
+  }
+
+  /* ------------------------------------------------------------
+     INPUT
+     ------------------------------------------------------------ */
+  function toLogical(e) {
+    const r = canvasEl.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / (r.width || W) * W, y: (e.clientY - r.top) / (r.height || H) * H };
+  }
+  function forwardPointer(type, p) {
+    if (!mini) return;
+    mini.pointer(type, p.x - INNER.x, p.y - INNER.y);
+  }
+
+  canvasEl.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    ensureAudio();
+    const p = toLogical(e); mouse = p;
+    if (modalOpen) return;
+    if (mode === 'idle') { startCharge('pointer'); }
+    else if (mode === 'bite') { hookBite(); }
+    else if (mode === 'fight') { forwardPointer('down', p); }
+  });
+  window.addEventListener('pointermove', (e) => {
+    const p = toLogical(e); mouse = p;
+    if (modalOpen) return;
+    if (mode === 'fight' && mini) forwardPointer('move', p);
+  });
+  window.addEventListener('pointerup', (e) => {
+    const p = toLogical(e); mouse = p;
+    if (modalOpen) return;
+    if (mode === 'fight' && mini) { forwardPointer('up', p); }
+    else if (mode === 'charge' && chargeByPointer) { chargeByPointer = false; doCast(); }
+  });
+  window.addEventListener('pointercancel', () => {
+    if (mode === 'fight' && mini) forwardPointer('up', mouse);
+    else if (mode === 'charge' && chargeByPointer) { chargeByPointer = false; doCast(); }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Escape') {
+      if (modalOpen && !modalLocked) closeModal();
+      return;
+    }
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    if (['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
+    ensureAudio();
+    if (modalOpen) return;
+    if (e.repeat) return;
+    if (mode === 'fight' && mini) { mini.key(e.code, true); return; }
+    if (e.code === 'Space' || e.code === 'Enter') {
+      if (mode === 'idle') startCharge('key');
+      else if (mode === 'bite') hookBite();
+    }
+  });
+  window.addEventListener('keyup', (e) => {
+    if (modalOpen) return;
+    if (mode === 'fight' && mini) { mini.key(e.code, false); return; }
+    if (mode === 'charge' && chargeByKey && (e.code === 'Space' || e.code === 'Enter')) { chargeByKey = false; doCast(); }
+  });
+
+  /* ------------------------------------------------------------
+     HUD BUTTONS
+     ------------------------------------------------------------ */
+  function bindTopButtons() {
+    document.querySelectorAll('.topbtns [data-modal]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        ensureAudio();
+        if (mode === 'fight') { toast('Finish the fight first!', 'warn'); return; }
+        if (modalOpen) { closeModal(); return; }
+        Sound.play('click');
+        const id = btn.dataset.modal;
+        if (id === 'atlas') openAtlas();
+        else if (id === 'compendium') openCompendium();
+        else if (id === 'shop') openShop();
+        else if (id === 'help') openHelp(false);
+      });
+    });
+    const muteBtn = document.getElementById('muteBtn');
+    if (muteBtn) {
+      muteBtn.addEventListener('click', () => {
+        ensureAudio();
+        state.muted = !state.muted;
+        Sound.setMuted(state.muted);
+        save(); updateHud();
+        if (!state.muted) Sound.play('click');
+      });
+    }
+    modalRoot.querySelector('.backdrop').addEventListener('click', () => {
+      if (modalOpen && !modalLocked) closeModal();
+    });
+    sheet.addEventListener('click', (e) => {
+      const t = e.target.closest ? e.target.closest('[data-close]') : null;
+      if (t) closeModal();
+    });
+  }
+
+  /* ------------------------------------------------------------
+     SCALE THE 1280x720 STAGE TO FIT THE WINDOW
+     ------------------------------------------------------------ */
+  function fitStage() {
+    const s = Math.min(window.innerWidth / W, window.innerHeight / H);
+    stageEl.style.transform = `translate(-50%, -50%) scale(${s})`;
+  }
+  window.addEventListener('resize', fitStage);
+
+  /* ------------------------------------------------------------
+     BOOT
+     ------------------------------------------------------------ */
+  async function boot() {
+    if (!canvasEl) return;
+    await app.init({
+      canvas: canvasEl,
+      width: W, height: H,
+      background: 0x05070d,
+      antialias: true,
+      resolution: Math.min(2, window.devicePixelRatio || 1),
+      autoDensity: true
+    });
+    const stage = app.stage;
+
+    bgSprite = new PIXI.Sprite(PIXI.Texture.EMPTY);
+    bgSprite.width = W; bgSprite.height = H;
+    ambLayer = new PIXI.Container();
+    partLayer = new PIXI.Container();
+    fxLayer = new PIXI.Container();
+    hudGfx = new PIXI.Graphics();
+    fightLayer = new PIXI.Container();
+    textLayer = new PIXI.Container();
+    stage.addChild(bgSprite, ambLayer, partLayer, fxLayer, hudGfx, fightLayer, textLayer);
+
+    // zone labels
+    const zoneDefs = [
+      { x: (250 + X_DIV1) / 2, text: 'SHALLOWS' },
+      { x: (X_DIV1 + X_DIV2) / 2, text: 'MIDWATER' },
+      { x: (X_DIV2 + 1100) / 2, text: 'DEEP' }
+    ];
+    zoneLabels = zoneDefs.map(z => {
+      const t = new PIXI.Text({ text: z.text, style: { fontFamily: FONT, fontSize: 13, fill: realm.pal.accent, fontWeight: 'bold', letterSpacing: 2 } });
+      t.anchor.set(0.5); t.position.set(z.x, 342); t.alpha = 0.55;
+      textLayer.addChild(t);
+      return t;
+    });
+    hintText = new PIXI.Text({ text: '', style: { fontFamily: FONT, fontSize: 14, fill: '#eaf4ff', fontWeight: 'bold', letterSpacing: 1 } });
+    hintText.anchor.set(0.5); hintText.position.set(640, 628);
+    textLayer.addChild(hintText);
+    biteText = new PIXI.Text({ text: '!', style: { fontFamily: FONT, fontSize: 52, fill: '#ffd166', fontWeight: 'bold', stroke: { color: '#3a1e00', width: 6 } } });
+    biteText.anchor.set(0.5); biteText.alpha = 0;
+    textLayer.addChild(biteText);
+
+    bindTopButtons();
+    fitStage();
+    updateHud();
+    setRealm();
+    Sound.setMuted(state.muted);
+
+    // first-time intro
+    if (!state.introSeen) {
+      state.introSeen = true; save();
+      openHelp(true);
+    }
+
+    app.ticker.add((ticker) => {
+      const dt = Math.min(0.05, ticker.deltaMS / 1000);
+      time += dt;
+      updateAmbient(dt);
+      if (!modalOpen) updatePlay(dt);
+      renderPlay(dt);
+    });
+  }
+
+  window.addEventListener('error', (e) => {
+    const box = document.getElementById('errbox');
+    if (box) { box.style.display = 'block'; box.textContent = 'Error: ' + (e.message || e.error); }
+  });
+
+  /* ------------------------------------------------------------
+     DEBUG / AUTOMATION HOOKS (used by smoke tests)
+     ------------------------------------------------------------ */
+  window.AA = {
+    get state() { return state; },
+    get mode() { return mode; },
+    get mini() { return mini; },
+    get pending() { return pending; },
+    get realm() { return realm; },
+    skipWait() { if (mode === 'wait' && pending) waitT = 0.0001; },
+    winFight() { if (mini && !mini.finished) { mini.won = true; mini.progress = 1; mini.finished = true; } },
+    loseFight() { if (mini && !mini.finished) { mini.won = false; mini.progress = 0; mini.finished = true; } },
+    openModal(id) {
+      if (id === 'atlas') openAtlas();
+      else if (id === 'compendium') openCompendium();
+      else if (id === 'shop') openShop();
+      else if (id === 'help') openHelp(false);
+    },
+    closeModal,
+    debugFight(spId) {
+      const sp = SPECIES_BY_ID[spId];
+      if (!sp) return false;
+      bobber = { x: 760, y: 380, dip: 0 }; pending = sp; castPower = 0.6;
+      startFight(sp);
+      return true;
+    },
+    addCoins(n) { state.coins += n; save(); updateHud(); },
+    forceRealm(id) { state.realm = id; save(); setRealm(); updateHud(); },
+    forceLevel(n) { state.level = n; save(); updateHud(); },
+    save
+  };
+
+  boot().catch(err => {
+    const box = document.getElementById('errbox');
+    if (box) { box.style.display = 'block'; box.textContent = 'Failed to start: ' + (err && err.message ? err.message : err); }
+    console.error(err);
+  });
+})();
