@@ -934,7 +934,9 @@
       g.stroke({ width: 2 + (i % 2) * 1.5, color: accentNum, alpha: 0.05 });
     }
 
-    const showZones = mode === 'idle' || mode === 'charge' || mode === 'cast' || mode === 'wait' || mode === 'bite';
+    // Depth guide lines are onboarding only: first realm (Mossbank Millpond) only.
+    const firstRealm = realm.index === 0;
+    const showZones = firstRealm && (mode === 'idle' || mode === 'charge' || mode === 'cast' || mode === 'wait' || mode === 'bite');
     // depth dividers
     if (showZones) {
       for (const dx of [X_DIV1, X_DIV2]) {
@@ -1007,7 +1009,7 @@
     }
 
     // labels & text
-    const zAlpha = mode === 'fight' || mode === 'result' ? 0 : (mode === 'wait' || mode === 'bite' ? 0.28 : 0.55);
+    const zAlpha = !firstRealm || mode === 'fight' || mode === 'result' ? 0 : (mode === 'wait' || mode === 'bite' ? 0.28 : 0.55);
     zoneLabels.forEach(t => { t.alpha = zAlpha; });
 
     let hint = '';
