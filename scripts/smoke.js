@@ -359,10 +359,13 @@ const CHROME_CANDIDATES = [
     sheet: document.getElementById('sheet').className,
     text: document.getElementById('sheet').innerText,
     items: document.querySelectorAll('.lu-item').length,
+    desc: (document.querySelector('.lu-desc') || {}).textContent || '',
+    where: (document.querySelector('.lu-where') || {}).textContent || '',
     open: !document.getElementById('modalRoot').classList.contains('hidden')
   }));
   if (!(levelupInfo.open && /sheet-levelup/.test(levelupInfo.sheet) && /Level Up!/.test(levelupInfo.text) &&
-    /World Atlas/.test(levelupInfo.text) && levelupInfo.items === 1)) {
+    /World Atlas/.test(levelupInfo.text) && levelupInfo.items === 1 &&
+    /all 12 realms/.test(levelupInfo.desc) && /Atlas button/.test(levelupInfo.where))) {
     throw new Error('LEVEL-UP POPUP FAILED: ' + JSON.stringify(levelupInfo));
   }
   await page.screenshot({ path: shot('23-levelup.png') });

@@ -56,6 +56,14 @@ button, .chip, .tab, .fish-card, .realm-card { -webkit-tap-highlight-color: tran
 .lu-reward { font-size: 11.5px; color: #cfe0f0; margin-bottom: 4px; }
 .lu-reward b { color: #ffd166; }
 .lu-extra { display: block; font-size: 10.5px; color: #9fb8cf; margin-top: 2px; }
+.lu-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.lu-name { color: #eaf6ff; font-weight: 700; }
+.lu-desc { font-size: 11px; line-height: 1.4; color: #a9c2d8; }
+.lu-where { font-size: 10.5px; line-height: 1.35; color: #7fe8ff; opacity: .9; }
+.lu-where b { color: #b6f6ff; font-weight: 700; }
+.lu-item { align-items: flex-start; }
+.lu-item i { flex: none; margin-top: 1px; }
+.lu-travel { align-self: flex-start; margin-top: 4px; }
 .lu-travel { margin-top: 6px; }
 .set-row select { font: inherit; font-size: 11.5px; color: #eaf6ff; background: rgba(6, 16, 26, .8); border: 1px solid rgba(127, 232, 255, .28); border-radius: 7px; padding: 4px 7px; }
 .lvl-title { font-size: 11.5px; letter-spacing: 2px; color: #9fb8cf; font-weight: 700; }
@@ -186,7 +194,7 @@ button, .chip, .tab, .fish-card, .realm-card { -webkit-tap-highlight-color: tran
 .lu-badge { width: 68px; height: 68px; margin: 0 auto 10px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 800; color: #06121c; background: radial-gradient(circle at 35% 28%, #ffe9a8, #ffd166 55%, #f0a93a); border: 3px solid #fff3c4; box-shadow: 0 0 32px rgba(255, 209, 102, .45); }
 .lu-title { font-size: 24px; font-weight: 800; color: #eaf6ff; letter-spacing: .5px; }
 .lu-sub { font-size: 11px; letter-spacing: 1.4px; text-transform: uppercase; color: #8fa9c0; margin: 12px 0 7px; }
-.lu-list { display: flex; flex-direction: column; gap: 6px; text-align: left; margin-bottom: 15px; max-height: 290px; overflow-y: auto; padding-right: 3px; }
+.lu-list { display: flex; flex-direction: column; gap: 6px; text-align: left; margin-bottom: 15px; max-height: 330px; overflow-y: auto; padding-right: 3px; }
 .lu-item { display: flex; align-items: center; gap: 9px; padding: 8px 11px; background: rgba(127, 232, 255, .06); border: 1px solid rgba(127, 232, 255, .2); border-radius: 9px; font-size: 12.5px; color: #dceaf7; }
 .lu-item i { font-style: normal; width: 20px; text-align: center; color: #7fe8ff; font-size: 14px; }
 .lu-item.lu-realm { border-color: rgba(95, 224, 138, .32); background: rgba(95, 224, 138, .07); }
