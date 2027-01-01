@@ -24,7 +24,7 @@ const CHROME_CANDIDATES = [
   fs.mkdirSync(shotsDir, { recursive: true });
   fs.mkdirSync(extraDir, { recursive: true });
   // Curated README screenshots are refreshed in shots/; everything else goes to git-ignored smoke-out/.
-  const CURATED = new Set(['01-idle.png', '02-atlas.png', '03-compendium.png', '04-shop.png', '05-help.png', '06-fight-tap.png', '11-fight-rhythm.png', '13-fight-duel.png', '14-fight-mythic.png', '15-result.png', '18-tank.png', 'mobile-portrait.png', 'travel.png']);
+  const CURATED = new Set(['01-idle.png', '02-atlas.png', '03-compendium.png', '04-shop.png', '05-help.png', '06-fight-tap.png', '11-fight-rhythm.png', '13-fight-duel.png', '14-fight-mythic.png', '15-result.png', '18-tank.png', '19-journal.png', '20-endgame.png', 'mobile-portrait.png', 'travel.png']);
   const shot = (name) => path.join(CURATED.has(name) ? shotsDir : extraDir, name);
 
   const errors = [];
@@ -322,7 +322,7 @@ const CHROME_CANDIDATES = [
 
   // --- modals (screenshots + errors) ---
   await page.evaluate(() => window.AA.addCoins(5000));
-  for (const [id, file, wait] of [['atlas', '02-atlas.png', 900], ['compendium', '03-compendium.png', 700], ['shop', '04-shop.png', 500], ['tank', '18-tank.png', 600], ['help', '05-help.png', 500]]) {
+  for (const [id, file, wait] of [['atlas', '02-atlas.png', 900], ['compendium', '03-compendium.png', 700], ['shop', '04-shop.png', 500], ['tank', '18-tank.png', 600], ['journal', '19-journal.png', 600], ['help', '05-help.png', 500]]) {
     await page.evaluate(id => window.AA.openModal(id), id);
     await new Promise(r => setTimeout(r, wait));
     const len = await page.evaluate(() => ({ sheet: document.getElementById('sheet').innerHTML.length, modal: document.getElementById('modalRoot').className }));
@@ -359,6 +359,129 @@ const CHROME_CANDIDATES = [
   await new Promise(r => setTimeout(r, 1700));
   const leapEnd = await page.evaluate(() => window.AA.leaps);
   console.log('LEAP:', JSON.stringify({ spawned: leapSpawn, mid: leapMid, end: leapEnd }));
+
+  // --- new systems: environment, goals, creel, upgrades, crafting, hazards, settings ---
+  const questCount = await page.evaluate(() => { window.AA.ensureQuests(true); return window.AA.state.quests.length; });
+  await page.evaluate(() => window.AA.setTimePhase('night'));
+  await new Promise(r => setTimeout(r, 140));
+  const envNight = await page.evaluate(() => document.getElementById('envVal').textContent);
+  await page.evaluate(() => window.AA.restToNextPhase());
+  await new Promise(r => setTimeout(r, 140));
+  const envRest = await page.evaluate(() => document.getElementById('envVal').textContent);
+  await page.evaluate(() => window.AA.setTimePhase('day'));
+  const albumCount = await page.evaluate(() => window.AA.state.postcards.length);
+
+  // keep -> creel -> sell from journal
+  await page.evaluate(() => window.AA.debugFight('minnow'));
+  await new Promise(r => setTimeout(r, 160));
+  await page.evaluate(() => window.AA.winFight());
+  await until(() => !!document.getElementById('resultKeep'), 3000);
+  await page.click('#resultKeep');
+  await new Promise(r => setTimeout(r, 200));
+  const keptN = await page.evaluate(() => window.AA.state.creel.length);
+  await page.evaluate(() => window.AA.openJournal('creel'));
+  await new Promise(r => setTimeout(r, 300));
+  const coinsBeforeSell = await page.evaluate(() => window.AA.state.coins);
+  const sellBtn = await page.$('[data-sell-creel]');
+  if (sellBtn) await sellBtn.click();
+  await new Promise(r => setTimeout(r, 250));
+  const afterSell = await page.evaluate(() => ({ creel: window.AA.state.creel.length, coins: window.AA.state.coins }));
+  await page.evaluate(() => window.AA.closeModal());
+  await new Promise(r => setTimeout(r, 180));
+
+  // release grants XP; sell awards coins
+  await page.evaluate(() => window.AA.debugFight('bluegill'));
+  await new Promise(r => setTimeout(r, 160));
+  await page.evaluate(() => window.AA.winFight());
+  await until(() => !!document.getElementById('resultRelease'), 3000);
+  await page.click('#resultRelease');
+  await new Promise(r => setTimeout(r, 220));
+  const releaseInfo = await page.evaluate(() => ({ released: window.AA.state.stats.released || 0, creel: window.AA.state.creel.length }));
+  await page.evaluate(() => window.AA.debugFight('dace'));
+  await new Promise(r => setTimeout(r, 160));
+  await page.evaluate(() => window.AA.winFight());
+  await until(() => !!document.getElementById('resultContinue'), 3000);
+  const coinsBeforeSellBtn = await page.evaluate(() => window.AA.state.coins);
+  await page.click('#resultContinue');
+  await new Promise(r => setTimeout(r, 220));
+  const sellInfo = await page.evaluate(() => ({ sold: window.AA.state.stats.sold || 0, coins: window.AA.state.coins }));
+
+  // rod upgrade + bait crafting from a kept fish
+  await page.evaluate(() => window.AA.debugFight('minnow'));
+  await new Promise(r => setTimeout(r, 160));
+  await page.evaluate(() => window.AA.winFight());
+  await until(() => !!document.getElementById('resultKeep'), 3000);
+  await page.click('#resultKeep');
+  await new Promise(r => setTimeout(r, 180));
+  await page.evaluate(() => { window.AA.addCoins(2000); window.AA.openModal('shop'); });
+  await new Promise(r => setTimeout(r, 350));
+  const modBtn = await page.$('[data-buy-mod="line"]');
+  if (modBtn) await modBtn.click();
+  await new Promise(r => setTimeout(r, 250));
+  const craftBtn = await page.$('[data-craft="chum"]');
+  if (craftBtn) await craftBtn.click();
+  await new Promise(r => setTimeout(r, 250));
+  const upgradeInfo = await page.evaluate(() => ({ line: window.AA.state.mods.line, chum: window.AA.state.buffs.chum, creel: window.AA.state.creel.length }));
+  await page.evaluate(() => window.AA.closeModal());
+  await new Promise(r => setTimeout(r, 180));
+
+  // tank decoration + favourite + settings toggles
+  await page.evaluate(() => window.AA.openModal('tank'));
+  await new Promise(r => setTimeout(r, 300));
+  const decorBtn = await page.$('[data-tank-decor="ruins"]');
+  if (decorBtn) await decorBtn.click();
+  await new Promise(r => setTimeout(r, 150));
+  const decorId = await page.evaluate(() => window.AA.state.tankDecor);
+  await page.evaluate(() => window.AA.closeModal());
+  await new Promise(r => setTimeout(r, 150));
+  await page.evaluate(() => { window.AA.ensureQuests(true); window.AA.openModal('compendium'); });
+  await new Promise(r => setTimeout(r, 250));
+  const favBtn = await page.$('[data-fav]');
+  if (favBtn) await favBtn.click();
+  await new Promise(r => setTimeout(r, 150));
+  const favId = await page.evaluate(() => window.AA.state.favourite);
+  await page.evaluate(() => window.AA.closeModal());
+  await new Promise(r => setTimeout(r, 150));
+  await page.evaluate(() => window.AA.openJournal('settings'));
+  await new Promise(r => setTimeout(r, 250));
+  await page.evaluate(() => {
+    const cb = document.querySelector('[data-setting="reducedMotion"]');
+    if (cb) { cb.checked = true; cb.dispatchEvent(new Event('change', { bubbles: true })); }
+    const sl = document.querySelector('input[data-vol="volMusic"]');
+    if (sl) { sl.value = '35'; sl.dispatchEvent(new Event('input', { bubbles: true })); }
+  });
+  await new Promise(r => setTimeout(r, 160));
+  const settingsInfo = await page.evaluate(() => ({ reducedMotion: window.AA.state.settings.reducedMotion, bodyClass: document.body.classList.contains('reduced-motion'), volMusic: window.AA.state.settings.volMusic }));
+  await page.evaluate(() => {
+    const cb = document.querySelector('[data-setting="reducedMotion"]');
+    if (cb) { cb.checked = false; cb.dispatchEvent(new Event('change', { bubbles: true })); }
+  });
+  await page.evaluate(() => window.AA.closeModal());
+  await new Promise(r => setTimeout(r, 160));
+
+  // snag/tangle + hotspot + realm completion
+  await page.evaluate(() => window.AA.forceRealm('millpond'));
+  await new Promise(r => setTimeout(r, 200));
+  const snagCast = await page.evaluate(() => window.AA.debugSnagCast());
+  await until(() => window.AA.mode === 'tangle', 2000);
+  const tangleMode = await page.evaluate(() => window.AA.mode);
+  await until(() => window.AA.mode === 'wait' || window.AA.mode === 'after' || window.AA.mode === 'idle', 3000);
+  await page.evaluate(() => window.AA.forceRealm('millpond'));
+  await new Promise(r => setTimeout(r, 180));
+  const hotspotSpawn = await page.evaluate(() => ({ spawned: window.AA.spawnHotspot(), count: window.AA.hotspots }));
+  // complete every Millpond species to trigger the realm milestone
+  for (const spId of ['minnow', 'bluegill', 'dace', 'carp', 'pickerel', 'grandfather', 'moonveil']) {
+    const exists = await page.evaluate(id => !!window.GAME_DATA.SPECIES_BY_ID[id], spId);
+    if (!exists) continue;
+    await page.evaluate(id => window.AA.debugFight(id), spId);
+    await new Promise(r => setTimeout(r, 120));
+    await page.evaluate(() => window.AA.winFight());
+    await until(() => window.AA.mode === 'result', 2500);
+    await page.evaluate(() => window.AA.closeModal());
+    await new Promise(r => setTimeout(r, 100));
+  }
+  const milestoneInfo = await page.evaluate(() => ({ millpond: !!window.AA.state.milestones.millpond, comp: Object.keys(window.AA.state.comp).length, ach: Object.keys(window.AA.state.ach).length }));
+  console.log('SYSTEMS:', JSON.stringify({ questCount, envNight, envRest, albumCount, keptN, coinsBeforeSell, afterSell, releaseInfo, coinsBeforeSellBtn, sellInfo, upgradeInfo, decorId, favId, settingsInfo, snagCast, tangleMode, hotspotSpawn, milestoneInfo }));
 
   // --- atlas lore selection + zone travel animation ---
   await page.evaluate(() => { window.AA.forceLevel(40); window.AA.openModal('atlas'); });
@@ -508,6 +631,33 @@ const CHROME_CANDIDATES = [
   await new Promise(r => setTimeout(r, 500));
   const landInfo = await stageFitInfo();
   console.log('TABLET-LANDSCAPE:', JSON.stringify({ tablet: { fit: fits(tabletInfo), portrait: tabletInfo.portrait, vw: tabletInfo.layout.vw, vh: tabletInfo.layout.vh }, landscape: { fit: fits(landInfo), portrait: landInfo.portrait, vw: landInfo.layout.vw, vh: landInfo.layout.vh } }));
+
+  // --- endgame celebration: complete the compendium and catch the final fish ---
+  await page.setViewport({ width: 1280, height: 720, deviceScaleFactor: 1 });
+  await new Promise(r => setTimeout(r, 500));
+  await page.evaluate(() => {
+    const D = window.GAME_DATA, st = window.AA.state;
+    window.AA.forceLevel(40);
+    for (const sp of D.SPECIES) {
+      if (sp.id === 'waking') continue;
+      const e = st.comp[sp.id] || (st.comp[sp.id] = { count: 0, maxSize: 0, maxWeight: 0, bestQuality: -1, variants: {} });
+      if (!e.count) e.count = 1;
+    }
+    st.completed = false;
+    window.AA.forceRealm('dreamlock');
+  });
+  await new Promise(r => setTimeout(r, 350));
+  await page.evaluate(() => window.AA.debugFight('waking'));
+  await new Promise(r => setTimeout(r, 180));
+  await page.evaluate(() => window.AA.winFight());
+  await until(() => window.AA.mode === 'result', 3000);
+  await page.evaluate(() => window.AA.closeModal());
+  await until(() => !!document.getElementById('endgameContinue'), 3000);
+  const endgameInfo = await page.evaluate(() => ({ completed: window.AA.state.completed, modal: document.getElementById('sheet').className, text: document.querySelector('.eg-kicker') && document.querySelector('.eg-kicker').textContent }));
+  await new Promise(r => setTimeout(r, 450));
+  await page.screenshot({ path: shot('20-endgame.png') });
+  console.log('ENDGAME:', JSON.stringify(endgameInfo));
+  await page.evaluate(() => window.AA.closeModal());
 
   console.log('ERRORS:', errors.length ? errors.join('\n') : 'none');
   await browser.close();

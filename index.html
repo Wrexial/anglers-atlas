@@ -23,18 +23,26 @@
         <div class="chips">
           <div class="chip" title="Coins"><em>◆</em><b id="coinVal">0</b></div>
           <div class="chip" title="Compendium progress"><em>✦</em><b id="compVal">0 / 84</b></div>
+          <div class="chip env" id="envChip" title="Time of day and weather"><em id="envIcon">☀</em><b id="envVal">Day · Clear</b></div>
         </div>
         <div class="topbtns">
           <button data-modal="atlas">Atlas</button>
           <button data-modal="compendium">Compendium</button>
           <button data-modal="shop">Tackle</button>
           <button data-modal="tank">Tank</button>
+          <button data-modal="journal">Journal</button>
           <button data-modal="help">?</button>
           <button id="muteBtn" title="Sound on/off">♪</button>
         </div>
       </div>
 
       <div id="toasts"></div>
+
+      <div id="tutorialCard" class="hidden">
+        <div class="tc-head">FIRST STEPS <span id="tutorialStep">1 / 3</span></div>
+        <div class="tc-text" id="tutorialText"></div>
+        <button id="tutorialSkip">Skip tour</button>
+      </div>
 
       <div class="bottombar">
         <div id="baitRail"></div>

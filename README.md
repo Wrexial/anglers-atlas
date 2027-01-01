@@ -46,7 +46,10 @@ PixiJS is vendored at `vendor/pixi.min.js`, so the game runs offline with no ins
 - **Size, weight, quality & variants**: 5 quality grades (Worn → Flawless) and 5 variants (Iridescent, Golden, Albino, Shadow). Every catch rolls length, weight, quality, variant, coin value and XP; personal records are tracked per species.
 - **6 rods** (fight ease, quality, luck) and **15 permanent bait unlocks** (including Mire Leech, Glowcap Spore, Oil Beetle and Spirit Bait, required by all mythics).
 - **Compendium** with progress bar, realm filters, silhouettes for uncaught fish, lore, hotspots and records. **World Atlas** with a lore entry for every zone, roster and bait info, and a cinematic **zone-travel transition** (veil, spinning gateway rings, sparks, camera push, arrival caption). **Tackle Shop** and **Help** included.
-- **Chill corners**: a **Fish Tank** where up to 6 caught species glide around a live, realm-tinted aquarium (new species slip in automatically); **Save Postcard** on every catch result card; occasional wild fish leaping in the background; and a soft looping water/breeze bed under the generative music.
+- **Living world**: a 180-second **dawn → day → dusk → night** cycle plus per-realm **weather** (clear skies, drizzle, embers, snowfall, storms, dream fog…) affect bite speed, rare-fish odds, visuals and difficulty. Every fish lists a **best time of day** in the Compendium. Each realm has two **fishing spots** (balanced dock vs. wilder deep water) switched from the SPOT chip, active **feeding rings** (hotspots) boost rare odds and bite speed, and visible **snags** (lily pads, rocks, kelp, driftwood) can tangle a cast until you tap / press SPACE to free the line.
+- **Journal, goals & progression**: top-bar **Journal** with **daily goals** (claim coins + XP), **17 achievements**, **realm completion milestones** (+750 coins, +500 XP per realm), a **Creel** inventory, postcard album, full fishing log, favourite fish, tank decorations and Settings. Every catch lets you **Sell**, **Keep** in the Creel or **Release** for bonus XP. Tackle Shop adds **rod upgrades** (Tough Line / Keen Hook / Light Float, 2 tiers each) and **bait crafting** (Chum Bucket, Shimmer Paste, Calm Balm) using kept fish. Completing all 84 species triggers an **endgame celebration**.
+- **Settings & save tools**: separate master / music / SFX volumes, reduced motion, larger text, high contrast, fullscreen, rest-until-next-phase, save export/import and reset. A guided **First Steps** tutorial walks new players through cast → hook → landing.
+- **Chill corners**: a **Fish Tank** where up to 6 caught species glide around a live, realm-tinted aquarium (new species slip in automatically, with Kelp/Ruins/Lantern decorations); **Save Postcard** on every catch result card (archived in the Journal album); occasional wild fish leaping in the background; and a soft looping water/breeze bed under the generative music.
 
 ![Compendium](shots/03-compendium.png)
 ![Snap Strike](shots/06-fight-tap.png)
@@ -56,6 +59,8 @@ PixiJS is vendored at `vendor/pixi.min.js`, so the game runs offline with no ins
 ![Zone travel transition](shots/travel.png)
 ![Song of the Catch on a phone](shots/mobile-rhythm.png)
 ![Portrait phone layout](shots/mobile-portrait.png)
+![Angler's Journal goals](shots/19-journal.png)
+![Endgame celebration](shots/20-endgame.png)
 
 ## Project layout
 

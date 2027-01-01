@@ -9,6 +9,7 @@
   let ctx = null, master = null, sfxGain = null, musicGain = null, noiseBuf = null, delayIn = null;
   let ambGain = null, ambStarted = false;
   let muted = false;
+  let volMaster = 0.9, volMusic = 0.5, volSfx = 0.8;
   let musicTimer = null, musicBeat = 0, musicCfg = null;
 
   const SCALES = {
@@ -41,15 +42,15 @@
     if (!AC) return;
     ctx = new AC();
     master = ctx.createGain();
-    master.gain.value = muted ? 0 : 0.9;
+    master.gain.value = muted ? 0 : volMaster;
     master.connect(ctx.destination);
 
     sfxGain = ctx.createGain();
-    sfxGain.gain.value = 0.8;
+    sfxGain.gain.value = volSfx;
     sfxGain.connect(master);
 
     musicGain = ctx.createGain();
-    musicGain.gain.value = 0.5;
+    musicGain.gain.value = volMusic;
     musicGain.connect(master);
 
     // echo/delay chain for music
@@ -299,10 +300,23 @@
 
   function setMuted(m) {
     muted = !!m;
-    if (ctx) master.gain.setTargetAtTime(muted ? 0 : 0.9, ctx.currentTime, 0.03);
+    if (ctx) master.gain.setTargetAtTime(muted ? 0 : volMaster, ctx.currentTime, 0.03);
+  }
+
+  function setVolumes(v) {
+    v = v || {};
+    if (typeof v.master === 'number') volMaster = Math.max(0, Math.min(1, v.master));
+    if (typeof v.music === 'number') volMusic = Math.max(0, Math.min(1, v.music));
+    if (typeof v.sfx === 'number') volSfx = Math.max(0, Math.min(1, v.sfx));
+    if (ctx) {
+      const t = ctx.currentTime;
+      master.gain.setTargetAtTime(muted ? 0 : volMaster, t, 0.03);
+      musicGain.gain.setTargetAtTime(volMusic, t, 0.03);
+      sfxGain.gain.setTargetAtTime(volSfx, t, 0.03);
+    }
   }
 
   function isMuted() { return muted; }
 
-  window.Sound = { play, startMusic, stopMusic, setMuted, isMuted, resume, init };
+  window.Sound = { play, startMusic, stopMusic, setMuted, setVolumes, isMuted, resume, init };
 })();

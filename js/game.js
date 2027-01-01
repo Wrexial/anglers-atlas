@@ -27,8 +27,13 @@
   const DEFAULT_STATE = {
     level: 1, xp: 0, coins: 0, rod: 0,
     baits: ['worm'], bait: 'worm', realm: 'millpond',
-    comp: {}, stats: { casts: 0, catches: 0, missed: 0, lost: 0, failedCasts: 0 },
-    muted: false, introSeen: false, tank: []
+    comp: {}, stats: { casts: 0, catches: 0, missed: 0, lost: 0, failedCasts: 0, sold: 0, released: 0, kept: 0 },
+    muted: false, introSeen: false, tank: [],
+    dayT: 0.30, weatherIdx: 0, spots: {}, creel: [], buffs: { chum: 0, lure: 0, calm: 0 },
+    mods: { line: 0, hook: 0, float: 0 },
+    questDate: '', quests: [], ach: {}, milestones: {}, completed: false,
+    favourite: null, postcards: [], log: [], tankDecor: 'plants', tutorial: 0,
+    settings: { reducedMotion: false, largeText: false, highContrast: false, volMaster: 0.9, volMusic: 0.5, volSfx: 0.8 }
   };
   let state = loadState();
 
@@ -40,9 +45,25 @@
       const base = JSON.parse(JSON.stringify(DEFAULT_STATE));
       const merged = Object.assign(base, s);
       merged.stats = Object.assign(base.stats, s.stats || {});
+      merged.settings = Object.assign(base.settings, s.settings || {});
+      merged.buffs = Object.assign(base.buffs, s.buffs || {});
+      merged.mods = Object.assign(base.mods, s.mods || {});
       merged.baits = Array.isArray(s.baits) && s.baits.length ? s.baits : ['worm'];
       if (!Array.isArray(merged.tank)) merged.tank = [];
       merged.tank = merged.tank.filter((id, i, a) => SPECIES_BY_ID[id] && a.indexOf(id) === i).slice(0, 6);
+      if (!merged.spots || typeof merged.spots !== 'object') merged.spots = {};
+      merged.creel = Array.isArray(s.creel) ? s.creel.filter(i => i && SPECIES_BY_ID[i.spId]).slice(0, 24) : [];
+      merged.quests = Array.isArray(s.quests) ? s.quests : [];
+      merged.ach = (s.ach && typeof s.ach === 'object') ? s.ach : {};
+      merged.milestones = (s.milestones && typeof s.milestones === 'object') ? s.milestones : {};
+      merged.postcards = Array.isArray(s.postcards) ? s.postcards.filter(p => p && SPECIES_BY_ID[p.spId]).slice(0, 12) : [];
+      merged.log = Array.isArray(s.log) ? s.log.filter(l => l && SPECIES_BY_ID[l.spId]).slice(0, 30) : [];
+      if (!merged.favourite || !SPECIES_BY_ID[merged.favourite]) merged.favourite = null;
+      if (typeof merged.dayT !== 'number' || !isFinite(merged.dayT)) merged.dayT = 0.30;
+      merged.dayT = ((merged.dayT % 1) + 1) % 1;
+      if (typeof merged.weatherIdx !== 'number' || merged.weatherIdx < 0) merged.weatherIdx = 0;
+      if (['plants', 'ruins', 'lanterns'].indexOf(merged.tankDecor) < 0) merged.tankDecor = 'plants';
+      if (typeof merged.tutorial !== 'number') merged.tutorial = Object.keys(merged.comp || {}).length ? 99 : 0;
       if (typeof merged.rod !== 'number' || merged.rod < 0 || merged.rod >= RODS.length) merged.rod = 0;
       if (!REALM_BY_ID[merged.realm]) merged.realm = 'millpond';
       if (!merged.baits.includes(merged.bait)) merged.bait = merged.baits[0];
@@ -65,6 +86,198 @@
     return kg.toFixed(2) + ' kg';
   }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function todayKey() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  /* ------------------------------------------------------------
+     ENVIRONMENT, SPOTS, MODS, QUESTS, ACHIEVEMENTS DATA
+     ------------------------------------------------------------ */
+  const DAY_LEN = 180; // seconds for a full dawn→day→dusk→night cycle
+  const TOD_PHASES = [
+    { id: 'dawn', name: 'Dawn', icon: '◒', max: 0.18, tint: '#ffb98a', tintA: 0.10, biteMod: 1.08, desc: 'Soft pink light — early risers are feeding.' },
+    { id: 'day', name: 'Day', icon: '☀', max: 0.48, tint: '#ffffff', tintA: 0, biteMod: 1.0, desc: 'Clear daylight — steady, reliable fishing.' },
+    { id: 'dusk', name: 'Dusk', icon: '◓', max: 0.68, tint: '#ff9a5a', tintA: 0.12, biteMod: 1.05, desc: 'Golden hour — fish come up to feed before dark.' },
+    { id: 'night', name: 'Night', icon: '☾', max: 1.01, tint: '#31407a', tintA: 0.28, biteMod: 0.9, desc: 'Cool and quiet — night species stir in the dark.' }
+  ];
+  function todInfo() {
+    const t = ((state.dayT || 0) % 1 + 1) % 1;
+    for (let i = 0; i < TOD_PHASES.length; i++) {
+      const ph = TOD_PHASES[i];
+      let lo = i === 0 ? 0 : TOD_PHASES[i - 1].max;
+      if (t < ph.max) return Object.assign({ idx: i, lo: lo }, ph);
+    }
+    const ph = TOD_PHASES[TOD_PHASES.length - 1];
+    return Object.assign({ idx: TOD_PHASES.length - 1, lo: TOD_PHASES[2].max }, ph);
+  }
+
+  const WEATHERS_BY_MOTIF = {
+    pond: [
+      { id: 'clear', name: 'Clear Skies', desc: 'Calm water, steady bites.', biteMod: 1, rareMod: 1, diffMod: 0, tint: '#dff6ff', tintA: 0, rain: 0 },
+      { id: 'breeze', name: 'Evening Breeze', desc: 'A light ripple gets fish moving.', biteMod: 1.1, rareMod: 1.05, diffMod: 0, tint: '#cfe8ff', tintA: 0.04, rain: 0 }
+    ],
+    coral: [
+      { id: 'sun', name: 'Bright Sun', desc: 'Blazing light over turquoise water.', biteMod: 1, rareMod: 1, diffMod: 0, tint: '#fff2c8', tintA: 0.04, rain: 0 },
+      { id: 'swell', name: 'Tidal Swell', desc: 'A rolling swell pushes rarer fish in.', biteMod: 0.95, rareMod: 1.14, diffMod: 0.03, tint: '#d6f6ff', tintA: 0.04, rain: 0 }
+    ],
+    marsh: [
+      { id: 'mist', name: 'Low Mist', desc: 'Fog hides the bank; fish are bold.', biteMod: 1.05, rareMod: 1.05, diffMod: 0, tint: '#dfe8d0', tintA: 0.10, rain: 0 },
+      { id: 'drizzle', name: 'Warm Drizzle', desc: 'Rain dimples the marsh and wakes the bite.', biteMod: 1.15, rareMod: 1.04, diffMod: 0.02, tint: '#b8d8d0', tintA: 0.08, rain: 0.45 }
+    ],
+    volcano: [
+      { id: 'ash', name: 'Falling Ash', desc: 'Warm ash drifts down over the caldera.', biteMod: 1, rareMod: 1.06, diffMod: 0.03, tint: '#7a3a2a', tintA: 0.10, rain: 0 },
+      { id: 'embers', name: 'Ember Wind', desc: 'Sparks ride the thermals; rare fish surface.', biteMod: 1.04, rareMod: 1.16, diffMod: 0.05, tint: '#ff7a3a', tintA: 0.09, rain: 0 }
+    ],
+    cave: [
+      { id: 'spores', name: 'Spore Drift', desc: 'Glowing spores hang in the still air.', biteMod: 1, rareMod: 1.05, diffMod: 0, tint: '#8affd0', tintA: 0.04, rain: 0 },
+      { id: 'damp', name: 'Dripping Dark', desc: 'Cold drips echo; something is moving.', biteMod: 1.08, rareMod: 1.08, diffMod: 0.04, tint: '#4a3a7a', tintA: 0.12, rain: 0.18 }
+    ],
+    ice: [
+      { id: 'snow', name: 'Soft Snowfall', desc: 'Snow muffles the world and slows the bite.', biteMod: 0.92, rareMod: 1.1, diffMod: 0.03, tint: '#e6f6ff', tintA: 0.10, rain: 0.5 },
+      { id: 'clear', name: 'Crystal Cold', desc: 'Still, bright air over blue ice.', biteMod: 1.02, rareMod: 1.04, diffMod: 0, tint: '#bfe8ff', tintA: 0.03, rain: 0 }
+    ],
+    fey: [
+      { id: 'pollen', name: 'Pollen Drift', desc: 'Fairy lights drift on the fen.', biteMod: 1.05, rareMod: 1.08, diffMod: 0, tint: '#ffe8b0', tintA: 0.05, rain: 0 },
+      { id: 'moonmizzle', name: 'Moonmizzle', desc: 'Silver drizzle and whispering reeds.', biteMod: 1.1, rareMod: 1.12, diffMod: 0.03, tint: '#b6ffdf', tintA: 0.07, rain: 0.3 }
+    ],
+    sky: [
+      { id: 'gale', name: 'Rising Gale', desc: 'Wind roars across the cloud sea.', biteMod: 0.95, rareMod: 1.18, diffMod: 0.07, tint: '#dff4ff', tintA: 0.04, rain: 0.25 },
+      { id: 'calm', name: 'Calm Thermals', desc: 'Soft updrafts carry scent far.', biteMod: 1.1, rareMod: 1, diffMod: 0, tint: '#fff0c8', tintA: 0.04, rain: 0 }
+    ],
+    clockwork: [
+      { id: 'steam', name: 'Steam Haze', desc: 'Warm steam curls off the outflow.', biteMod: 1.04, rareMod: 1.05, diffMod: 0, tint: '#ffd9a8', tintA: 0.08, rain: 0 },
+      { id: 'storm', name: 'Foundry Storm', desc: 'Lightning flashes; the machines churn.', biteMod: 1.05, rareMod: 1.18, diffMod: 0.06, tint: '#ffb070', tintA: 0.06, rain: 0.55 }
+    ],
+    underworld: [
+      { id: 'eclipse', name: 'Eclipse', desc: 'The river glows pale under a black sun.', biteMod: 1, rareMod: 1.08, diffMod: 0.02, tint: '#8ef0ff', tintA: 0.06, rain: 0 },
+      { id: 'soulmist', name: 'Soul Mist', desc: 'Cold mist curls around the ferry poles.', biteMod: 1.06, rareMod: 1.12, diffMod: 0.04, tint: '#b6a8ff', tintA: 0.09, rain: 0 }
+    ],
+    space: [
+      { id: 'starfall', name: 'Starfall', desc: 'Stardust streaks across the void.', biteMod: 1.05, rareMod: 1.16, diffMod: 0.03, tint: '#ff9ae6', tintA: 0.05, rain: 0 },
+      { id: 'nebula', name: 'Nebula Drift', desc: 'Coloured clouds hide enormous shapes.', biteMod: 0.98, rareMod: 1.1, diffMod: 0.04, tint: '#8a7aff', tintA: 0.07, rain: 0 }
+    ],
+    dream: [
+      { id: 'dreamfog', name: 'Dream Fog', desc: 'The horizon melts into pink mist.', biteMod: 1.06, rareMod: 1.1, diffMod: 0.02, tint: '#ffd0f0', tintA: 0.08, rain: 0 },
+      { id: 'lucid', name: 'Lucid Shimmer', desc: 'Everything feels one step from waking.', biteMod: 1.0, rareMod: 1.18, diffMod: 0.05, tint: '#b9a8ff', tintA: 0.07, rain: 0 }
+    ]
+  };
+  function currentWeather() {
+    const list = WEATHERS_BY_MOTIF[realm.motif] || WEATHERS_BY_MOTIF.pond;
+    const idx = ((state.weatherIdx || 0) % list.length + list.length) % list.length;
+    return Object.assign({ idx: idx }, list[idx]);
+  }
+
+  const SPOTS_BY_MOTIF = {
+    pond: ['Old Dock', 'Lily Shallows'], coral: ['Sunlit Pier', 'Coral Shelf'],
+    marsh: ['Reed Bank', 'Tide Pool'], volcano: ['Ash Dock', 'Caldera Rim'],
+    cave: ['Lantern Pier', 'Spore Grotto'], ice: ['Frozen Jetty', 'Glacier Edge'],
+    fey: ['Fen Walk', 'Moonlit Pool'], sky: ['Cloud Pier', 'Windward Shelf'],
+    clockwork: ['Outflow Dock', 'Gear Well'], underworld: ['Charon\'s Landing', 'Pale Deep'],
+    space: ['Void Pier', 'Starfall Trench'], dream: ['Sleeper\'s Dock', 'Deep Dream']
+  };
+  function realmSpots() {
+    const names = SPOTS_BY_MOTIF[realm.motif] || ['Old Dock', 'Wild Shore'];
+    return [
+      { id: 'dock', idx: 0, name: names[0], rareMod: 1, biteMod: 1, diffMod: 0, desc: 'Balanced water — a good place to learn the realm.' },
+      { id: 'wild', idx: 1, name: names[1], rareMod: 1.4, biteMod: 0.9, diffMod: 0.04, desc: 'Wilder water — rarer fish bite more often, but they are shy and fight harder.' }
+    ];
+  }
+  function currentSpot() {
+    const spots = realmSpots();
+    const idx = clamp(state.spots[realm.id] | 0, 0, spots.length - 1);
+    return spots[idx];
+  }
+  function cycleSpot() {
+    if (transition || modalOpen) return;
+    const spots = realmSpots();
+    const cur = clamp(state.spots[realm.id] | 0, 0, spots.length - 1);
+    const next = (cur + 1) % spots.length;
+    state.spots[realm.id] = next;
+    save(); updateHud();
+    Sound.play('click');
+    toast(`${spots[next].name} — ${spots[next].desc}`, 'cyan');
+  }
+
+  function advanceEnvironment(dt) {
+    const before = todInfo().idx;
+    state.dayT = (((state.dayT || 0) + dt / DAY_LEN) % 1 + 1) % 1;
+    const after = todInfo().idx;
+    if (after !== before) {
+      state.weatherIdx = ((state.weatherIdx || 0) + 1);
+      save();
+      updateHud();
+      if (viewBuilt) {
+        const ph = todInfo(), wx = currentWeather();
+        toast(`${ph.name} settles in — ${wx.name}`, 'cyan');
+      }
+    } else if (lastTodIdx !== -1 && lastTodIdx !== before) {
+      updateHud();
+    }
+    lastTodIdx = after;
+  }
+  function restToNextPhase() {
+    const idx = todInfo().idx;
+    const nextIdx = (idx + 1) % TOD_PHASES.length;
+    state.dayT = nextIdx === 0 ? 0.002 : TOD_PHASES[nextIdx - 1].max + 0.002;
+    state.weatherIdx = ((state.weatherIdx || 0) + 1);
+    save(); updateHud();
+    const ph = todInfo(), wx = currentWeather();
+    toast(`You rest a while… ${ph.name} · ${wx.name}`, 'cyan');
+    Sound.play('click');
+  }
+  function setTimePhase(id) {
+    const i = Math.max(0, TOD_PHASES.findIndex(p => p.id === id));
+    const lo = i === 0 ? 0 : TOD_PHASES[i - 1].max;
+    state.dayT = i === 0 ? 0.01 : lo + 0.01;
+    lastTodIdx = i;
+    save(); updateHud();
+  }
+
+  const MOD_DEFS = [
+    { id: 'line', name: 'Tough Line', desc: '+12% fight ease per tier; tangles need fewer taps to free.', tiers: [{ cost: 120, level: 1 }, { cost: 480, level: 5 }] },
+    { id: 'hook', name: 'Keen Hook', desc: '+12% bite window per tier — more time to set the hook.', tiers: [{ cost: 150, level: 2 }, { cost: 560, level: 6 }] },
+    { id: 'float', name: 'Light Float', desc: '-8% bite wait per tier and wider feeding-ring reach.', tiers: [{ cost: 100, level: 1 }, { cost: 420, level: 4 }] }
+  ];
+  function modLevel(id) { return clamp((state.mods && state.mods[id]) | 0, 0, 2); }
+
+  const CRAFT_RECIPES = [
+    { id: 'chum', name: 'Chum Bucket', desc: 'Next 4 casts: bites come 35% sooner.', cost: 30, sym: '≈' },
+    { id: 'lure', name: 'Shimmer Paste', desc: 'Next 4 casts: rare+ fish chance +40%.', cost: 80, sym: '✦' },
+    { id: 'calm', name: 'Calm Balm', desc: 'Next 4 fights: fish are 12% easier to land.', cost: 50, sym: '◌' }
+  ];
+  const CREEL_CAP = 24;
+
+  const TANK_DECORS = [
+    { id: 'plants', name: 'Kelp Garden' },
+    { id: 'ruins', name: 'Sunken Ruins' },
+    { id: 'lanterns', name: 'Lantern Grove' }
+  ];
+
+  const ACHIEVEMENTS = [
+    { id: 'first_catch', name: 'First Cast', sym: '★', desc: 'Land your first fish.' },
+    { id: 'ten_catches', name: 'Getting the Hang of It', sym: '⚓', desc: 'Land 10 fish.' },
+    { id: 'fifty_catches', name: 'Seasoned Angler', sym: '⛵', desc: 'Land 50 fish.' },
+    { id: 'first_rare', name: 'Rare Find', sym: '◆', desc: 'Land a Rare or better fish.' },
+    { id: 'first_legendary', name: 'Legend of the Lake', sym: '✦', desc: 'Land a Legendary fish.' },
+    { id: 'first_mythic', name: 'Mythmaker', sym: '✧', desc: 'Land a Mythic fish.' },
+    { id: 'night_angler', name: 'Night Angler', sym: '☾', desc: 'Catch a fish at night.' },
+    { id: 'storm_chaser', name: 'Storm Chaser', sym: 'ϟ', desc: 'Catch a fish during rain, storm or snow.' },
+    { id: 'flawless', name: 'Flawless', sym: '❖', desc: 'Land a Flawless quality fish.' },
+    { id: 'golden', name: 'Golden Touch', sym: '✹', desc: 'Catch a Golden variant.' },
+    { id: 'shadow', name: 'Shadow Walker', sym: '●', desc: 'Catch a Shadow variant.' },
+    { id: 'big_one', name: 'The Big One', sym: '↔', desc: 'Catch a fish at least 1.5 m long.' },
+    { id: 'realm_master', name: 'Realm Master', sym: '♛', desc: 'Complete any realm\'s compendium.' },
+    { id: 'tank_full', name: 'Full House', sym: '≈', desc: 'Fill your Fish Tank with 6 species.' },
+    { id: 'postcard', name: 'Postcard Perfect', sym: '✉', desc: 'Save a catch postcard.' },
+    { id: 'rich', name: 'Coin Purse', sym: '◆', desc: 'Hold 10,000 coins at once.' },
+    { id: 'atlas_complete', name: 'Atlas Complete', sym: '✺', desc: 'Catch all 84 species.' }
+  ];
+
+  function speciesTimePref(sp) {
+    if (!sp || sp.tier === 0) return -1;
+    return Math.abs(Art.hashStr(sp.id + '-tod')) % TOD_PHASES.length;
+  }
 
   /* ------------------------------------------------------------
      PIXI SETUP
@@ -162,7 +375,14 @@
   let shadows = [], particles = [];
   let ripples = [], splashes = [];
   let leaps = [], leapT = 4.5; // occasional ambient fish jumping in the background
+  let snags = [], hotspots = [], hotspotT = 7; // visible hazards + active feeding rings
   let tankAnim = null; // requestAnimationFrame handle for the Fish Tank modal
+  let tangle = null; // { snag, t, hits, need } when a cast catches on a hazard
+  let castHotspot = null;
+  let pendingResult = null; // catch awaiting Sell / Keep / Release choice
+  let pendingEndgame = false;
+  let journalTab = 'quests';
+  let lastTodIdx = -1;
 
   // play state
   let mode = 'idle'; // idle | charge | cast | wait | bite | fight | result | after
@@ -180,6 +400,7 @@
   let mouse = { x: 640, y: 400 };
   let modalOpen = null, modalLocked = false;
   let compFilter = 'all', compSelected = null;
+  let lastHudEnv = '';
   let atlasSelected = null;
   let transition = null; // active zone-travel teleport animation
   let travelSparks = [];
@@ -203,6 +424,10 @@
   const travelTagEl = document.getElementById('travelTag');
   const travelLoreEl = document.getElementById('travelLore');
   const travelSparksEl = document.getElementById('travelSparks');
+  const tutorialCardEl = document.getElementById('tutorialCard');
+  const tutorialStepEl = document.getElementById('tutorialStep');
+  const tutorialTextEl = document.getElementById('tutorialText');
+  const tutorialSkipEl = document.getElementById('tutorialSkip');
 
   // travel-overlay spark particles (DOM spans animated in updateTravel)
   (function initTravelSparks() {
@@ -252,12 +477,24 @@
     if (xpText) xpText.textContent = fmt(state.xp) + ' / ' + fmt(need) + ' XP';
     if (coinVal) coinVal.textContent = fmt(state.coins);
     if (compVal) compVal.textContent = caughtCount() + ' / ' + SPECIES.length;
+    const tod = todInfo(), weather = currentWeather();
+    const envIcon = document.getElementById('envIcon'), envVal = document.getElementById('envVal'), envChip = document.getElementById('envChip');
+    if (envIcon) envIcon.textContent = tod.icon;
+    if (envVal) envVal.textContent = tod.name + ' · ' + weather.name;
+    if (envChip) envChip.title = `${tod.name}: ${tod.desc}  ${weather.name}: ${weather.desc}`;
+    lastHudEnv = tod.id + '|' + weather.id;
     const muteBtn = document.getElementById('muteBtn');
     if (muteBtn) { muteBtn.textContent = state.muted ? '✕' : '♪'; muteBtn.classList.toggle('off', !!state.muted); }
 
     // bait rail
-    const r = rod();
-    let html = `<div class="rod-chip"><span>ROD</span><b>${r.name}</b></div>`;
+    const r = rod(), spot = currentSpot();
+    let html = `<button class="spot-chip" id="spotChip" title="${spot.desc} Click to switch spot"><span>SPOT</span><b>${spot.name}</b><i>⇄</i></button>`;
+    html += `<div class="rod-chip"><span>ROD</span><b>${r.name}</b></div>`;
+    html += `<button class="rod-chip creel-chip" data-open-journal="creel" title="Open your Creel to sell or keep fish"><span>CREEL</span><b>${state.creel.length}/${CREEL_CAP}</b></button>`;
+    for (const rec of CRAFT_RECIPES) {
+      const n = (state.buffs && state.buffs[rec.id]) | 0;
+      if (n > 0) html += `<span class="buff-chip" title="${rec.desc}">${rec.sym} ${rec.name.split(' ')[0]} ×${n}</span>`;
+    }
     for (const b of BAITS) {
       if (!state.baits.includes(b.id)) continue;
       html += `<button class="bait-chip ${state.bait === b.id ? 'active' : ''}" data-bait="${b.id}" title="${b.name} — ${b.desc}"><i style="background:${b.color}"></i>${b.name}</button>`;
@@ -266,6 +503,10 @@
     baitRailEl.querySelectorAll('.bait-chip').forEach(btn => {
       btn.addEventListener('click', () => selectBait(btn.dataset.bait));
     });
+    const spotChip = document.getElementById('spotChip');
+    if (spotChip) spotChip.addEventListener('click', cycleSpot);
+    const creelChip = baitRailEl.querySelector('.creel-chip');
+    if (creelChip) creelChip.addEventListener('click', () => { if (!transition && !modalOpen) { ensureAudio(); openJournal('creel'); } });
   }
 
   function selectBait(id) {
@@ -293,6 +534,26 @@
     partLayer.removeChildren();
     shadows = []; particles = [];
     leaps = []; leapT = 3 + Math.random() * 4;
+    hotspots = []; hotspotT = 6 + Math.random() * 4;
+    snags = [];
+    {
+      const rnd = Art.mulberry32(Art.hashStr(realm.id + '-snags'));
+      const types = ['lily', 'rock', 'kelp', 'drift'];
+      const wx = currentWeather();
+      const count = 4 + (wx.rain > 0.2 ? 1 : 0);
+      for (let i = 0; i < count; i++) {
+        let x, y;
+        if (L.portrait) {
+          x = 52 + rnd() * (L.vw - 104);
+          y = L.horizon + 70 + rnd() * Math.max(100, Math.min(420, L.vh - L.horizon - 300));
+        } else {
+          x = L.sceneL + 90 + rnd() * Math.max(80, L.sceneR - L.sceneL - 180);
+          const wyMax = Math.min(500, L.sceneB - L.horizon - 140);
+          y = L.horizon + 70 + rnd() * Math.max(100, wyMax);
+        }
+        snags.push({ x: x, y: y, type: types[i % types.length], r: 22 + rnd() * 9, ph: rnd() * 6.28, sc: 0.9 + rnd() * 0.35 });
+      }
+    }
     const list = SPECIES_BY_REALM[realm.id];
     const sceneW = L.sceneR - L.sceneL, sceneH = L.sceneB - L.sceneT;
     const shadowMinX = L.sceneL + 40, shadowMaxX = L.sceneR - 40;
@@ -363,7 +624,7 @@
   // A little background life: a local fish arcs out of the water, leaving rings.
   function spawnAmbientLeap(force) {
     if (!ambLayer) return null;
-    if (!force && (transition || modalOpen || mode === 'fight')) return null;
+    if (!force && (transition || modalOpen || mode === 'fight' || (state.settings && state.settings.reducedMotion))) return null;
     if (leaps.length >= 2) return null;
     const list = SPECIES_BY_REALM[realm.id] || [];
     if (!list.length) return null;
@@ -390,9 +651,46 @@
     return true;
   }
 
+  // Active fish behaviour: a visible feeding ring appears on the water; casting
+  // near it improves rare-fish odds and shortens the wait.
+  function spawnHotspot(force) {
+    if (!force && (transition || modalOpen || mode === 'fight' || mode === 'result')) return null;
+    if (hotspots.length >= 2) return null;
+    const p = 0.16 + Math.random() * 0.68;
+    const t = castTarget(p);
+    const hs = { x: t.x, y: t.y, t: 0, dur: 8 + Math.random() * 4, r: 40 + modLevel('float') * 10, ph: Math.random() * 6.28 };
+    hotspots.push(hs);
+    return hs;
+  }
+  function findHotspot(x, y) {
+    for (const hs of hotspots) {
+      if (hs.t < hs.dur && Math.hypot(hs.x - x, hs.y - y) <= hs.r) return hs;
+    }
+    return null;
+  }
+  function findSnag(x, y) {
+    for (const s of snags) {
+      if (Math.hypot(s.x - x, s.y - y) <= s.r) return s;
+    }
+    return null;
+  }
+
   function updateAmbient(dt) {
-    leapT -= dt;
-    if (leapT <= 0) { leapT = 4.5 + Math.random() * 6; spawnAmbientLeap(); }
+    if (state.settings && state.settings.reducedMotion) leapT += dt;
+    else {
+      leapT -= dt;
+      if (leapT <= 0) { leapT = 4.5 + Math.random() * 6; spawnAmbientLeap(); }
+    }
+    hotspotT -= dt;
+    if (hotspotT <= 0) {
+      if (mode === 'fight' || mode === 'result' || modalOpen) hotspotT = 1.2;
+      else { spawnHotspot(); hotspotT = 7 + Math.random() * 7; }
+    }
+    for (let i = hotspots.length - 1; i >= 0; i--) {
+      const hs = hotspots[i];
+      hs.t += dt;
+      if (hs.t >= hs.dur) hotspots.splice(i, 1);
+    }
     for (let i = leaps.length - 1; i >= 0; i--) {
       const lp = leaps[i];
       lp.t += dt;
@@ -457,7 +755,7 @@
 
   function resetToIdle() {
     mode = 'idle'; bobber = null; pending = null; mini = null; hooked = null;
-    castFail = null; pendingDouble = false; biteStage = 0;
+    castFail = null; pendingDouble = false; biteStage = 0; tangle = null; castHotspot = null;
     ripples = []; splashes = [];
     if (fightLayer) fightLayer.removeChildren();
     if (hookedSprite) { try { hookedSprite.destroy({ texture: false, textureSource: false }); } catch (e) { } hookedSprite = null; }
@@ -532,8 +830,11 @@
     // rod/line, ambient fish, particles, HUD-gfx) so the rod never detaches from
     // the angler while the scene zooms.
     if (world) {
-      const z = p < 0.5 ? 1 + 0.1 * smooth01(p / 0.5) : 0.94 + 0.06 * smooth01((p - 0.5) / 0.5);
-      world.scale.set(z);
+      if (state.settings && state.settings.reducedMotion) world.scale.set(1);
+      else {
+        const z = p < 0.5 ? 1 + 0.1 * smooth01(p / 0.5) : 0.94 + 0.06 * smooth01((p - 0.5) / 0.5);
+        world.scale.set(z);
+      }
     }
     if (p >= 1) {
       transition = null;
@@ -555,24 +856,38 @@
 
   function difficultyOf(sp) {
     const r = rod();
+    const spot = currentSpot(), wx = currentWeather();
     const base = 0.80 + sp.tier * 0.24 + REALM_BY_ID[sp.realm].index * 0.02;
-    const ease = 1 + state.level * 0.008 + r.ease * 0.28;
-    return clamp(base / ease, 0.55, 1.75);
+    const ease = 1 + state.level * 0.008 + r.ease * 0.28 + 0.12 * modLevel('line');
+    let d = base / ease;
+    d *= 1 + (spot.diffMod || 0) + (wx.diffMod || 0);
+    if ((state.buffs && state.buffs.calm) > 0) d *= 0.88;
+    return clamp(d, 0.5, 1.8);
   }
 
-  function pickFish(realmId, depth, baitId) {
+  function pickFish(realmId, depth, baitId, ctx) {
+    ctx = ctx || {};
     const list = SPECIES_BY_REALM[realmId] || [];
     const di = depthIndex(depth);
     const cand = [];
     let total = 0;
     const r = rod();
+    const spot = currentSpot(), wx = currentWeather(), tod = todInfo();
     for (const sp of list) {
       if (state.level < minLevelOf(sp)) continue;
       let w = TIERS[sp.tier].weight;
       const dd = Math.abs(depthIndex(sp.depth) - di);
       w *= dd === 0 ? 1 : dd === 1 ? 0.04 : 0.006;
       w *= sp.bait === baitId ? 1 : 0.18;
-      if (sp.tier >= 2) w *= 1 + r.luck * 0.75 + state.level * 0.008;
+      if (sp.tier >= 2) {
+        let rare = 1 + r.luck * 0.75 + state.level * 0.008 + (spot.rareMod - 1) + (wx.rareMod - 1);
+        if ((state.buffs && state.buffs.lure) > 0) rare += 0.4;
+        if (ctx.hotspot) rare += 0.6;
+        w *= Math.max(0.08, rare);
+      }
+      const pref = speciesTimePref(sp);
+      if (pref >= 0) w *= (pref === tod.idx ? 1.35 : 0.82);
+      if (spot.idx === 1 && sp.depth === 'deep') w *= 1.2;
       if (w > 0) { cand.push({ sp, w }); total += w; }
     }
     if (!cand.length) return list[0];
@@ -616,14 +931,41 @@
       }
       return;
     }
+    const hs = findHotspot(castTo.x, castTo.y);
+    castHotspot = hs;
+    const sn = findSnag(castTo.x, castTo.y);
+    if (sn) {
+      mode = 'tangle';
+      bobber = { x: castTo.x, y: castTo.y, dip: 4 };
+      tangle = { snag: sn, t: 0.95, hits: 0, need: modLevel('line') >= 2 ? 1 : 2 };
+      ripples.push({ x: bobber.x, y: bobber.y, t: 0, max: 0.8, maxR: 38 });
+      spawnSplash(bobber.x, bobber.y, 5, 0xdff6ff, 0.45);
+      Sound.play('plop');
+      toast('Snagged! Tap or press SPACE to free the line.', 'warn');
+      return;
+    }
+    beginWait({ hotspot: hs });
+  }
+
+  function beginWait(opts) {
+    opts = opts || {};
+    const wx = currentWeather(), spot = currentSpot(), tod = todInfo();
+    const hs = opts.hotspot || castHotspot || null;
+    castHotspot = null;
     mode = 'wait';
     bobber = { x: castTo.x, y: castTo.y, dip: 0 };
-    pending = pickFish(state.realm, zoneFromPower(castPower), state.bait);
+    pending = pickFish(state.realm, zoneFromPower(castPower), state.bait, { hotspot: !!hs });
     if (forceDoubleBite) { pendingDouble = true; forceDoubleBite = false; }
     else pendingDouble = Math.random() < DOUBLE_BITE_CHANCE[pending.tier];
     biteStage = 0;
     const lvlFactor = clamp(1 - state.level * 0.006, 0.7, 1);
-    waitT = (2.8 + Math.random() * 3.2) * lvlFactor;
+    const floatMult = 1 - 0.08 * modLevel('float');
+    const weatherMult = 1 / Math.max(0.5, wx.biteMod || 1);
+    const spotMult = spot.biteMod || 1;
+    const todMult = 1 / Math.max(0.5, tod.biteMod || 1);
+    const chumMult = (state.buffs && state.buffs.chum > 0) ? 0.65 : 1;
+    const hotspotMult = hs ? 0.72 : 1;
+    waitT = (2.8 + Math.random() * 3.2) * lvlFactor * floatMult * weatherMult * spotMult * todMult * chumMult * hotspotMult;
     nibbles = [];
     const n = 2 + Math.floor(Math.random() * 2);
     for (let i = 0; i < n; i++) nibbles.push(waitT * (0.2 + 0.6 * (i + 1) / (n + 1)));
@@ -632,13 +974,36 @@
     spawnSplash(bobber.x, bobber.y, 8, 0xdff6ff, 0.6);
     Sound.play('splash');
     state.stats.casts++;
+    if (state.buffs) {
+      if (state.buffs.chum > 0) state.buffs.chum--;
+      if (state.buffs.lure > 0) state.buffs.lure--;
+    }
+    if (hs) { toast('Feeding ring! Something is circling here…', 'cyan'); Sound.play('nibble'); }
+    save(); updateHud();
+    advanceTutorial(0);
+  }
+
+  function freeTangle() {
+    if (mode !== 'tangle' || !tangle) return;
+    tangle.hits++;
+    Sound.play('reel');
+    if (bobber) {
+      ripples.push({ x: bobber.x, y: bobber.y, t: 0, max: 0.6, maxR: 30 });
+      spawnSplash(bobber.x, bobber.y, 2, 0xdff6ff, 0.35);
+    }
+    if (tangle.hits >= tangle.need) finishTangle();
+  }
+  function finishTangle() {
+    if (mode !== 'tangle' || !tangle) return;
+    tangle = null;
+    beginWait({ hotspot: castHotspot });
   }
 
   function startBite() {
     if (!pending) { mode = 'after'; afterT = 0.5; return; }
     mode = 'bite';
     biteStage = 1;
-    biteMax = clamp(1.2 - state.level * 0.022 - pending.tier * 0.055, 0.55, 1.05);
+    biteMax = clamp((1.2 - state.level * 0.022 - pending.tier * 0.055) * (1 + 0.12 * modLevel('hook')), 0.55, 1.25);
     if (pendingDouble) biteMax = Math.max(biteMax, 0.72);
     biteT = biteMax;
     if (bobber) { bobber.dip = 13; ripples.push({ x: bobber.x, y: bobber.y, t: 0, max: 0.9, maxR: 64 }); spawnSplash(bobber.x, bobber.y, 6, 0xdff6ff, 0.5); }
@@ -679,6 +1044,8 @@
   function startFight(sp) {
     mode = 'fight'; fightTime = 0; fightBubbleT = 0.1;
     const d = difficultyOf(sp);
+    if (state.buffs && state.buffs.calm > 0) { state.buffs.calm--; save(); updateHud(); }
+    advanceTutorial(1);
     mini = Minigames.create(sp.style, { d: d, tier: sp.tier, sp: sp });
     buildFightPanel(sp);
     hooked = sp;
@@ -739,6 +1106,7 @@
     if (win) {
       cleanupFight();
       bobber = null; pending = null;
+      advanceTutorial(2);
       const res = computeCatch(sp);
       mode = 'result';
       showResult(res);
@@ -796,12 +1164,41 @@
     if (qIdx > e.bestQuality) e.bestQuality = qIdx;
     e.variants[variant.id] = true;
 
-    state.coins += coins;
+    const spot = currentSpot(), tod = todInfo(), wx = currentWeather();
+    const baitUsed = state.bait;
     state.stats.catches++;
     addXp(xp);
+    const res = {
+      sp, size, weight, quality, variant, qIdx, vIdx, coins, xp, isNew, newRecord,
+      bait: baitUsed, spotName: spot.name, todName: tod.name, todId: tod.id,
+      weatherName: wx.name, weatherId: wx.id, weatherRain: wx.rain || 0,
+      when: Date.now()
+    };
+
+    // fishing log (kept in the Journal)
+    state.log.unshift({ spId: sp.id, size, weight, qIdx, vIdx, coins, realm: sp.realm, spot: spot.name, tod: tod.name, weather: wx.name, when: res.when });
+    if (state.log.length > 30) state.log.length = 30;
+
+    // realm completion milestone (auto-rewarded once)
+    const realmList = SPECIES_BY_REALM[sp.realm] || [];
+    if (realmList.length && realmList.every(x => compHas(x.id)) && !state.milestones[sp.realm]) {
+      state.milestones[sp.realm] = true;
+      state.coins += 750;
+      addXp(500);
+      toast(`Realm complete — ${REALM_BY_ID[sp.realm].name}! +750 coins, +500 XP`, 'gold');
+      Sound.play('unlock');
+    }
+    // endgame celebration
+    if (caughtCount() >= SPECIES.length && !state.completed) {
+      state.completed = true;
+      pendingEndgame = true;
+    }
+
+    trackQuestCatch(res);
+    checkAchievements(res);
     save();
     updateHud();
-    return { sp, size, weight, quality, variant, qIdx, vIdx, coins, xp, isNew, newRecord };
+    return res;
   }
 
   function addXp(amount) {
@@ -821,6 +1218,209 @@
     for (const r of REALMS) if (r.level === lv) toast(`New realm unlocked: ${r.name}`, 'cyan');
     for (const k in STYLES) if (STYLES[k].level === lv) toast(`New technique: ${STYLES[k].name}`, 'cyan');
     for (const r of RODS) if (r.level === lv && r.cost > 0) toast(`New rod available in Tackle: ${r.name}`, 'gold');
+  }
+
+  /* ------------------------------------------------------------
+     DAILY GOALS / ACHIEVEMENTS / TUTORIAL / CATCH REWARDS
+     ------------------------------------------------------------ */
+  function ensureQuests(force) {
+    const today = todayKey();
+    if (!force && state.questDate === today && Array.isArray(state.quests) && state.quests.length) return;
+    state.questDate = today;
+    const rnd = Art.mulberry32(Art.hashStr('quests-' + today));
+    const picked = [];
+    const used = {};
+    const add = (kind, target, extra, text, rc, rx) => {
+      const key = kind + ':' + ((extra && extra.key) || '');
+      if (used[key]) return;
+      used[key] = true;
+      picked.push(Object.assign({ id: 'q' + picked.length + '-' + kind, kind, target, progress: 0, done: false, claimed: false, rewardCoins: rc, rewardXp: rx, text }, extra || {}));
+    };
+    const depthIds = ['shallow', 'mid', 'deep'];
+    const depthNames = { shallow: 'Shallows', mid: 'Midwater', deep: 'Deep' };
+    const unlocked = REALMS.filter(r => r.level <= state.level);
+    const templates = [
+      () => { const n = 3 + Math.floor(rnd() * 4); add('any', n, null, `Land ${n} fish`, 80 + n * 15, 60 + n * 10); },
+      () => {
+        const tier = [1, 2, 3][Math.floor(rnd() * 3)];
+        const n = tier === 1 ? 2 : 1;
+        add('tier', n, { tier: tier, key: 't' + tier }, `Catch ${n} ${TIERS[tier].name}${tier > 1 ? ' or better' : ''} fish`, 140 * tier, 90 * tier);
+      },
+      () => {
+        const rx = unlocked[Math.floor(rnd() * unlocked.length)] || REALMS[0];
+        add('realm', 2, { realm: rx.id, key: rx.id }, `Catch 2 fish in ${rx.name}`, 140, 90);
+      },
+      () => { const d = depthIds[Math.floor(rnd() * 3)]; add('depth', 2, { depth: d, key: d }, `Catch 2 fish from the ${depthNames[d]}`, 120, 80); },
+      () => add('quality', 2, { minQ: 2, key: 'q2' }, 'Catch 2 Fine or better fish', 150, 90),
+      () => add('new', 1, { key: 'new' }, 'Discover a brand-new species', 220, 140),
+      () => { const b = state.baits[Math.floor(rnd() * state.baits.length)]; const bn = (BAITS.find(x => x.id === b) || {}).name || b; add('bait', 2, { bait: b, key: b }, `Catch 2 fish on ${bn}`, 130, 80); },
+      () => { const ph = TOD_PHASES[Math.floor(rnd() * 4)]; add('tod', 2, { tod: ph.id, key: ph.id }, `Catch 2 fish during ${ph.name.toLowerCase()}`, 140, 90); }
+    ];
+    const order = templates.map((_, i) => i);
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      const t = order[i]; order[i] = order[j]; order[j] = t;
+    }
+    for (const i of order) { if (picked.length >= 3) break; templates[i](); }
+    state.quests = picked.slice(0, 3);
+    save();
+  }
+
+  function trackQuestCatch(res) {
+    ensureQuests();
+    let changed = false;
+    for (const q of state.quests) {
+      if (q.claimed || q.done) continue;
+      let ok = false;
+      switch (q.kind) {
+        case 'any': ok = true; break;
+        case 'tier': ok = res.sp.tier >= q.tier; break;
+        case 'realm': ok = res.sp.realm === q.realm; break;
+        case 'depth': ok = res.sp.depth === q.depth; break;
+        case 'quality': ok = res.qIdx >= q.minQ; break;
+        case 'new': ok = !!res.isNew; break;
+        case 'bait': ok = res.bait === q.bait; break;
+        case 'tod': ok = res.todId === q.tod; break;
+      }
+      if (!ok) continue;
+      q.progress = Math.min(q.target, (q.progress || 0) + 1);
+      changed = true;
+      if (q.progress >= q.target && !q.done) {
+        q.done = true;
+        toast(`Goal complete: ${q.text} — claim it in the Journal.`, 'gold');
+        Sound.play('unlock');
+      }
+    }
+    if (changed) save();
+  }
+
+  function checkAchievements() {
+    const newly = [];
+    const unlock = (id) => {
+      if (state.ach[id]) return;
+      state.ach[id] = true;
+      const def = ACHIEVEMENTS.find(a => a.id === id);
+      if (def) newly.push(def);
+    };
+    if (state.stats.catches >= 1) unlock('first_catch');
+    if (state.stats.catches >= 10) unlock('ten_catches');
+    if (state.stats.catches >= 50) unlock('fifty_catches');
+    if (SPECIES.some(sp => sp.tier >= 2 && compHas(sp.id))) unlock('first_rare');
+    if (SPECIES.some(sp => sp.tier >= 3 && compHas(sp.id))) unlock('first_legendary');
+    if (SPECIES.some(sp => sp.tier >= 4 && compHas(sp.id))) unlock('first_mythic');
+    if (Object.keys(state.milestones).length >= 1) unlock('realm_master');
+    if (tankList().length >= 6) unlock('tank_full');
+    if (state.postcards.length >= 1) unlock('postcard');
+    if (state.coins >= 10000) unlock('rich');
+    if (caughtCount() >= SPECIES.length) unlock('atlas_complete');
+    // event-based achievements check the most recent catch log entry (also covers
+    // achievements unlocked after the result is closed)
+    const last = state.log && state.log[0];
+    if (last) {
+      if (last.tod === 'Night') unlock('night_angler');
+      if (/storm|rain|snow|gale|mizzle/i.test(last.weather || '')) unlock('storm_chaser');
+      if (last.qIdx >= 4) unlock('flawless');
+      if (last.vIdx === 2) unlock('golden');
+      if (last.vIdx === 4) unlock('shadow');
+      if (last.size >= 150) unlock('big_one');
+    }
+    if (newly.length) {
+      let delay = 0;
+      for (const a of newly) {
+        setTimeout(() => toast(`Achievement: ${a.name} — ${a.desc}`, 'gold'), delay);
+        delay += 450;
+      }
+      Sound.play('unlock');
+      save();
+    }
+  }
+
+  function awardCatch(res, action) {
+    if (!res) return;
+    let act = action;
+    if (act === 'keep' && state.creel.length >= CREEL_CAP) {
+      toast('Your Creel is full — sold automatically.', 'warn');
+      act = 'sell';
+    }
+    if (act === 'keep') {
+      state.creel.push({ spId: res.sp.id, size: res.size, weight: res.weight, qIdx: res.qIdx, vIdx: res.vIdx, coins: res.coins });
+      state.stats.kept = (state.stats.kept || 0) + 1;
+      Sound.play('plop');
+      toast(`${res.sp.name} stored in your Creel — sell it from the Journal.`, 'cyan');
+    } else if (act === 'release') {
+      const bonus = Math.max(10, Math.round(res.xp * 0.35));
+      addXp(bonus);
+      state.stats.released = (state.stats.released || 0) + 1;
+      Sound.play('plop');
+      toast(`Released ${res.sp.name} back — +${fmt(bonus)} bonus XP`, 'cyan');
+    } else {
+      state.coins += res.coins;
+      state.stats.sold = (state.stats.sold || 0) + 1;
+      Sound.play('coin');
+      toast(`Sold ${res.sp.name} for ${fmt(res.coins)} coins`, 'gold');
+    }
+    checkAchievements();
+    save(); updateHud();
+  }
+
+  function finishResultChoice(act) {
+    const res = pendingResult;
+    pendingResult = null;
+    if (res) awardCatch(res, act);
+    closeModal();
+  }
+
+  const TUTORIAL_STEPS = [
+    'Cast your first line — hold on the water (or SPACE), then release in the sweet spot.',
+    'Wait for the bite — when the ! appears, tap / click (or SPACE) to set the hook.',
+    'Win the fight to land your first fish. Sell it, keep it in your Creel, or release it for bonus XP.'
+  ];
+  function advanceTutorial(step) {
+    if (state.tutorial !== step) return;
+    state.tutorial = step + 1;
+    if (state.tutorial >= TUTORIAL_STEPS.length) {
+      state.tutorial = 99;
+      toast('First steps complete — tight lines!', 'cyan');
+      Sound.play('unlock');
+    }
+    updateTutorialUI();
+    save();
+  }
+  function updateTutorialUI() {
+    if (!tutorialCardEl) return;
+    const show = state.tutorial < TUTORIAL_STEPS.length && !modalOpen;
+    tutorialCardEl.classList.toggle('hidden', !show);
+    if (show) {
+      tutorialStepEl.textContent = (state.tutorial + 1) + ' / ' + TUTORIAL_STEPS.length;
+      tutorialTextEl.textContent = TUTORIAL_STEPS[state.tutorial];
+    }
+  }
+  function skipTutorial() {
+    state.tutorial = 99;
+    updateTutorialUI();
+    save();
+  }
+
+  function showEndgame() {
+    if (mode === 'fight') return;
+    const fav = state.favourite ? SPECIES_BY_ID[state.favourite] : null;
+    const html = `<div class="endgame">
+      <div class="eg-kicker">ANGLER'S ATLAS COMPLETE</div>
+      <h2>Every Fish Finds Its Way Home</h2>
+      <p class="eg-lore">All ${SPECIES.length} species across ${REALMS.length} realms are painted into your compendium. The water is quiet. The lanterns are lit. You can keep fishing forever — the world is yours now.</p>
+      <div class="eg-stats">
+        <div><span>Casts</span><b>${fmt(state.stats.casts)}</b></div>
+        <div><span>Catches</span><b>${fmt(state.stats.catches)}</b></div>
+        <div><span>Species</span><b>${caughtCount()} / ${SPECIES.length}</b></div>
+        <div><span>Last Realm</span><b>${realm.name}</b></div>
+      </div>
+      <p class="eg-foot">Favourite catch: ${fav ? fav.name : 'still deciding'}. The Fish Tank, postcards, daily goals and journals stay open any time.</p>
+      <button class="primary" id="endgameContinue">Keep Fishing</button>
+    </div>`;
+    openModal('endgame', html);
+    const b = document.getElementById('endgameContinue');
+    if (b) b.onclick = () => { Sound.play('click'); closeModal(); };
+    Sound.play('rare');
   }
 
   /* ------------------------------------------------------------
@@ -890,7 +1490,12 @@
       a.download = 'anglers-atlas-' + res.sp.id + '.png';
       a.href = c.toDataURL('image/png');
       document.body.appendChild(a); a.click(); a.remove();
-      toast('Postcard saved!', 'cyan');
+      if (!Array.isArray(state.postcards)) state.postcards = [];
+      state.postcards.unshift({ spId: res.sp.id, size: res.size, weight: res.weight, qIdx: res.qIdx, vIdx: res.vIdx, coins: res.coins, when: Date.now() });
+      if (state.postcards.length > 12) state.postcards.length = 12;
+      checkAchievements();
+      save(); updateHud();
+      toast('Postcard saved — added to your Journal album!', 'cyan');
       Sound.play('click');
     } catch (e) {
       toast('Could not save postcard.', 'warn');
@@ -918,15 +1523,25 @@
       </div>
       <p class="lore">${sp.desc}</p>
       <div class="result-actions">
-        <button class="secondary" id="resultPostcard">Save Postcard</button>
-        <button class="primary" id="resultContinue">Continue</button>
+        <button class="secondary" id="resultRelease" title="Release it back for bonus XP">Release</button>
+        <button class="secondary" id="resultKeep" title="Keep it in your Creel to sell later">Keep</button>
+        <button class="primary" id="resultContinue">Sell +${fmt(res.coins)} c</button>
+      </div>
+      <div class="result-subactions">
+        <button class="link-btn" id="resultPostcard">Save Postcard</button>
+        <span class="release-note">Release grants +${fmt(Math.max(10, Math.round(res.xp * 0.35)))} bonus XP</span>
       </div>
     </div>`;
+    pendingResult = res;
     openModal('result', html, true);
     const cv = document.getElementById('resultCanvas');
     if (cv) Art.drawFishInto(cv.getContext('2d'), sp, 0, 0, cv.width, cv.height);
     const btn = document.getElementById('resultContinue');
-    if (btn) btn.onclick = () => { Sound.play('click'); closeModal(); };
+    if (btn) btn.onclick = () => { Sound.play('click'); finishResultChoice('sell'); };
+    const keepBtn = document.getElementById('resultKeep');
+    if (keepBtn) keepBtn.onclick = () => { Sound.play('click'); finishResultChoice('keep'); };
+    const releaseBtn = document.getElementById('resultRelease');
+    if (releaseBtn) releaseBtn.onclick = () => { Sound.play('click'); finishResultChoice('release'); };
     const postcardBtn = document.getElementById('resultPostcard');
     if (postcardBtn) postcardBtn.onclick = () => savePostcard(res);
     if (sp.tier >= 3) Sound.play('rare');
@@ -944,16 +1559,25 @@
     sheet.innerHTML = html;
     sheet.scrollTop = 0;
     modalRoot.classList.remove('hidden');
+    updateTutorialUI();
     Sound.play('click');
   }
   function closeModal() {
     if (!modalOpen) return;
     stopTankAnim();
+    const wasResult = modalOpen === 'result';
     modalOpen = null; modalLocked = false;
     modalRoot.classList.add('hidden');
     sheet.innerHTML = '';
+    if (wasResult && pendingResult) {
+      const res = pendingResult;
+      pendingResult = null;
+      awardCatch(res, 'sell');
+    }
     if (mode === 'result') { mode = 'idle'; bobber = null; pending = null; }
     updateHud();
+    updateTutorialUI();
+    if (pendingEndgame) { pendingEndgame = false; showEndgame(); }
   }
 
   /* ------------------------------------------------------------
@@ -1048,6 +1672,7 @@
       return `<div class="fish-card ${has ? 'caught' : 'uncaught'} ${sp.id === compSelected ? 'sel' : ''}" data-fish-card="${sp.id}">
         <canvas width="128" height="72" data-fish="${sp.id}" data-sil="${has ? 0 : 1}"></canvas>
         <div class="fc-tier" style="background:${tier.color};box-shadow:0 0 7px ${tier.color}, 0 0 0 1.5px rgba(0,0,0,.55)"></div>
+        ${state.favourite === sp.id ? '<div class="fc-fav">★</div>' : ''}
         <div class="fc-name" style="color:${has ? tier.color : '#5b6b80'}">${has ? sp.name : '???'}</div>
         ${has ? `<div class="fc-count">×${e.count}</div>` : ''}
       </div>`;
@@ -1058,6 +1683,9 @@
     const tier = TIERS[sp.tier], realmR = REALM_BY_ID[sp.realm], st = STYLES[sp.style];
     const bait = BAITS.find(b => b.id === sp.bait), depth = DEPTHS_BY_ID[sp.depth];
     const minLvl = minLevelOf(sp);
+    const prefIdx = speciesTimePref(sp);
+    const prefName = prefIdx >= 0 ? TOD_PHASES[prefIdx].name : 'Any time';
+    const isFav = state.favourite === sp.id;
     const variantsFound = has ? VARIANTS.filter(v => v.id !== 'normal' && e.variants[v.id]).map(v => v.name).join(', ') : '';
     const detail = `<div class="detail">
       <div class="detail-art"><canvas width="320" height="178" data-fish="${sp.id}" data-sil="${has ? 0 : 1}"></canvas></div>
@@ -1065,12 +1693,14 @@
       <div class="d-chips">
         <span class="tier-chip" style="background:${tier.color}22;color:${tier.color};border-color:${tier.color}66">${tier.name}</span>
         <span class="tier-chip" style="background:#ffffff10;color:#cfe0f0;border-color:#ffffff22">${st.name}</span>
+        <button class="fav-btn ${isFav ? 'active' : ''}" data-fav="${sp.id}">${isFav ? '★ Favourite' : '☆ Set favourite'}</button>
       </div>
       <div class="d-lore">${has ? sp.desc : 'Not yet caught. Every fish in this compendium can be found — match the realm, depth and bait.'}</div>
       <div class="d-rows">
         <div><span>Realm</span><b>${realmR.name}</b></div>
         <div><span>Depth</span><b>${depth.name}</b></div>
         <div><span>Preferred bait</span><b><i class="dot" style="background:${bait.color}"></i>${bait.name}</b></div>
+        <div><span>Best time</span><b>${prefName}</b></div>
         <div><span>Min level</span><b>Lv ${minLvl}+</b></div>
         <div><span>Technique</span><b>${st.name}${state.level < st.level ? ` (unlocks Lv ${st.level})` : ''}</b></div>
         <div><span>Size range</span><b>${sp.smin}–${sp.smax} cm</b></div>
@@ -1100,6 +1730,12 @@
     });
     sheet.querySelectorAll('[data-fish-card]').forEach(el => {
       el.addEventListener('click', () => { compSelected = el.dataset.fishCard; Sound.play('click'); refreshCompendium(); });
+    });
+    const favBtn = sheet.querySelector('[data-fav]');
+    if (favBtn) favBtn.addEventListener('click', () => {
+      const id = favBtn.dataset.fav;
+      state.favourite = state.favourite === id ? null : id;
+      save(); Sound.play('click'); refreshCompendium();
     });
   }
   function refreshCompendium() {
@@ -1131,7 +1767,7 @@
     const tier = TIERS[sp.tier];
     return `<button class="tank-card ${inTank ? 'in' : ''}" data-tank-fish="${sp.id}" title="${inTank ? 'Remove from tank' : 'Add to tank'}">
       <canvas width="120" height="66" data-tank-thumb="${sp.id}"></canvas>
-      <span style="color:${tier.color}">${sp.name}</span>
+      <span style="color:${tier.color}">${state.favourite === sp.id ? '★ ' : ''}${sp.name}</span>
       ${inTank ? '<em>IN TANK</em>' : ''}
     </button>`;
   }
@@ -1150,6 +1786,7 @@
           <div class="tank-caption">Tap a fish on the right to add or remove it. New species slip in automatically when there's room. Just watch them swim.</div>
         </div>
         <div class="tank-side">
+          <div class="tank-decor">${TANK_DECORS.map(d => `<button class="decor-btn ${state.tankDecor === d.id ? 'active' : ''}" data-tank-decor="${d.id}">${d.name}</button>`).join('')}</div>
           <h4>Caught fish <small id="tankSideCount">${ids.length} / 6 in tank</small></h4>
           ${caught.length ? `<div class="tank-grid">${cards}</div>` : `<div class="tank-none">No fish caught yet. Land your first catch and it will have a home here.</div>`}
         </div>
@@ -1170,6 +1807,14 @@
   function decorateTank() {
     decorateTankThumbs();
     bindTankCards();
+    sheet.querySelectorAll('[data-tank-decor]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (state.tankDecor === btn.dataset.tankDecor) return;
+        state.tankDecor = btn.dataset.tankDecor;
+        save(); Sound.play('click');
+        sheet.querySelectorAll('[data-tank-decor]').forEach(b => b.classList.toggle('active', b.dataset.tankDecor === state.tankDecor));
+      });
+    });
     const cv = document.getElementById('tankCanvas');
     if (cv) startTankAnim(cv);
   }
@@ -1205,6 +1850,7 @@
       Sound.play('plop');
       toast(`${SPECIES_BY_ID[id].name} joins the tank`, 'cyan');
     }
+    checkAchievements();
     save();
     updateTankSide();
   }
@@ -1296,18 +1942,52 @@
     ctx.beginPath(); ctx.moveTo(0, H2);
     for (let x = 0; x <= W2; x += 24) ctx.lineTo(x, H2 - 34 - Math.sin(x * 0.014 + 1.2) * 9 - Math.sin(x * 0.031) * 5);
     ctx.lineTo(W2, H2); ctx.closePath(); ctx.fill();
-    // swaying plants
-    ctx.lineCap = 'round';
-    for (const p of anim.plants) {
-      for (let b = 0; b < p.blades; b++) {
-        const bx = p.x + (b - (p.blades - 1) / 2) * 9;
-        const sway = Math.sin(t * 0.85 + p.ph + b * 0.9) * (10 + p.h * 0.08);
-        ctx.strokeStyle = Art.rgba(p.col, 0.62 - b * 0.09);
-        ctx.lineWidth = 4.5 - b * 0.6;
-        ctx.beginPath();
-        ctx.moveTo(bx, H2 - 26);
-        ctx.quadraticCurveTo(bx + sway * 0.4, H2 - 26 - p.h * 0.55, bx + sway, H2 - 26 - p.h);
-        ctx.stroke();
+    // tank decoration (cosmetic, saved in state.tankDecor)
+    if (state.tankDecor === 'ruins') {
+      const cols = [{ x: 96, w: 36, h: 150 }, { x: 520, w: 44, h: 196 }, { x: 600, w: 28, h: 100 }];
+      for (const c of cols) {
+        const top = H2 - 28 - c.h;
+        ctx.fillStyle = '#33444a'; ctx.fillRect(c.x, top, c.w, c.h);
+        ctx.fillStyle = '#667a80'; ctx.fillRect(c.x, top, c.w * 0.55, c.h);
+        ctx.fillStyle = '#26343a'; ctx.fillRect(c.x - 6, top - 10, c.w + 12, 12);
+        ctx.fillStyle = Art.rgba(pal.accent, 0.35); ctx.fillRect(c.x + c.w * 0.55, top + 18, 5, c.h * 0.55);
+        ctx.fillStyle = 'rgba(0,0,0,0.22)';
+        ctx.beginPath(); ctx.ellipse(c.x + c.w / 2, H2 - 26, c.w * 0.9, 8, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = '#4e6168';
+      ctx.fillRect(300, H2 - 26, 150, 14);
+      ctx.fillStyle = Art.rgba(pal.accent, 0.3);
+      ctx.fillRect(340, H2 - 70, 16, 46); ctx.fillRect(410, H2 - 58, 14, 34);
+    } else if (state.tankDecor === 'lanterns') {
+      for (let i = 0; i < 6; i++) {
+        const lx = 70 + i * 116, ly = 62 + Math.sin(t * 0.7 + i * 1.6) * 10 + (i % 2) * 26;
+        const pulse = 0.75 + 0.25 * Math.sin(t * 1.3 + i * 1.2);
+        ctx.strokeStyle = 'rgba(180,220,235,0.16)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(lx, 0); ctx.lineTo(lx, ly); ctx.stroke();
+        const lg = ctx.createRadialGradient(lx, ly, 2, lx, ly, 52 * pulse);
+        lg.addColorStop(0, Art.rgba(pal.glow, 0.75)); lg.addColorStop(0.4, Art.rgba(pal.accent, 0.28)); lg.addColorStop(1, Art.rgba(pal.accent, 0));
+        ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(lx, ly, 52 * pulse, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fff4d8'; ctx.beginPath(); ctx.arc(lx, ly, 5.5, 0, Math.PI * 2); ctx.fill();
+      }
+      for (let i = 0; i < 5; i++) {
+        const px = 80 + i * 150, py = 120 + ((i * 47) % 170);
+        ctx.fillStyle = 'rgba(70,130,84,0.7)';
+        ctx.beginPath(); ctx.ellipse(px + Math.sin(t * 0.6 + i) * 4, py, 24, 9, 0, 0.2, Math.PI * 2 - 0.2); ctx.lineTo(px, py); ctx.closePath(); ctx.fill();
+      }
+    } else {
+      // swaying plants
+      ctx.lineCap = 'round';
+      for (const p of anim.plants) {
+        for (let b = 0; b < p.blades; b++) {
+          const bx = p.x + (b - (p.blades - 1) / 2) * 9;
+          const sway = Math.sin(t * 0.85 + p.ph + b * 0.9) * (10 + p.h * 0.08);
+          ctx.strokeStyle = Art.rgba(p.col, 0.62 - b * 0.09);
+          ctx.lineWidth = 4.5 - b * 0.6;
+          ctx.beginPath();
+          ctx.moveTo(bx, H2 - 26);
+          ctx.quadraticCurveTo(bx + sway * 0.4, H2 - 26 - p.h * 0.55, bx + sway, H2 - 26 - p.h);
+          ctx.stroke();
+        }
       }
     }
     // bubbles
@@ -1350,6 +2030,304 @@
   }
 
   /* ------------------------------------------------------------
+     JOURNAL: GOALS, ACHIEVEMENTS, REALMS, CREEL, POSTCARDS, LOG, SETTINGS
+     ------------------------------------------------------------ */
+  function postcardRes(pc) {
+    const sp = SPECIES_BY_ID[pc.spId];
+    if (!sp) return null;
+    return { sp, size: pc.size, weight: pc.weight, quality: QUALITIES[pc.qIdx] || QUALITIES[0], variant: VARIANTS[pc.vIdx] || VARIANTS[0], qIdx: pc.qIdx || 0, vIdx: pc.vIdx || 0, coins: pc.coins || 0 };
+  }
+  function applySettings() {
+    const s = state.settings || {};
+    document.body.classList.toggle('reduced-motion', !!s.reducedMotion);
+    document.body.classList.toggle('large-text', !!s.largeText);
+    document.body.classList.toggle('high-contrast', !!s.highContrast);
+    if (window.Sound && Sound.setVolumes) Sound.setVolumes({ master: s.volMaster, music: s.volMusic, sfx: s.volSfx });
+    if (partLayer) partLayer.visible = !s.reducedMotion;
+  }
+  function toggleFullscreen() {
+    try {
+      if (!document.fullscreenElement) {
+        if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+      } else if (document.exitFullscreen) document.exitFullscreen();
+    } catch (e) { /* ignore */ }
+  }
+  function exportSave() {
+    try {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'anglers-atlas-save.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast('Save exported!', 'cyan');
+    } catch (e) { toast('Could not export save.', 'warn'); }
+  }
+  function importSaveFile(file) {
+    if (!file) return;
+    const fr = new FileReader();
+    fr.onload = () => {
+      try {
+        const obj = JSON.parse(fr.result);
+        if (!obj || typeof obj !== 'object' || typeof obj.level !== 'number' || !obj.comp) throw new Error('bad save');
+        localStorage.setItem(SAVE_KEY, JSON.stringify(obj));
+        toast('Save imported — reloading…', 'cyan');
+        setTimeout(() => location.reload(), 600);
+      } catch (e) { toast('That file is not a valid Angler\'s Atlas save.', 'warn'); }
+    };
+    fr.readAsText(file);
+  }
+  function resetSave() {
+    if (!window.confirm('Erase ALL progress and start a new adventure?')) return;
+    try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ }
+    location.reload();
+  }
+
+  function journalTabHtml(tab) {
+    if (tab === 'quests') {
+      ensureQuests();
+      const list = state.quests.map((q, i) => {
+        const pct = Math.round(100 * (q.progress || 0) / Math.max(1, q.target));
+        let act;
+        if (q.claimed) act = '<span class="owned">CLAIMED ✓</span>';
+        else if (q.done) act = `<button class="buy" data-claim-quest="${i}">Claim +${fmt(q.rewardCoins)}c · +${fmt(q.rewardXp)} XP</button>`;
+        else act = `<span class="q-count">${q.progress || 0} / ${q.target}</span>`;
+        return `<div class="q-card ${q.done ? 'done' : ''} ${q.claimed ? 'claimed' : ''}">
+          <div class="q-top"><b>${q.text}</b>${act}</div>
+          <div class="q-progress"><i style="width:${pct}%"></i></div>
+          <div class="q-reward">Reward: +${fmt(q.rewardCoins)} coins · +${fmt(q.rewardXp)} XP</div>
+        </div>`;
+      }).join('');
+      return `<div class="journal-note">Today's goals — catch, explore and claim rewards. They refresh each day.</div>${list}`;
+    }
+    if (tab === 'achievements') {
+      const un = ACHIEVEMENTS.filter(a => state.ach[a.id]).length;
+      const cards = ACHIEVEMENTS.map(a => {
+        const ok = !!state.ach[a.id];
+        return `<div class="ach-card ${ok ? 'unlocked' : ''}">
+          <div class="ach-sym">${ok ? a.sym : '·'}</div>
+          <div class="ach-body"><b>${a.name}</b><em>${a.desc}</em></div>
+          ${ok ? '<span class="ach-tag">UNLOCKED</span>' : '<span class="ach-tag locked-tag">LOCKED</span>'}
+        </div>`;
+      }).join('');
+      return `<div class="journal-note">${un} / ${ACHIEVEMENTS.length} achievements unlocked.</div><div class="ach-grid">${cards}</div>`;
+    }
+    if (tab === 'realms') {
+      const rows = REALMS.map(r => {
+        const caught = SPECIES_BY_REALM[r.id].filter(sp => compHas(sp.id)).length;
+        const done = !!state.milestones[r.id];
+        const locked = state.level < r.level;
+        const pct = Math.round(caught / 7 * 100);
+        return `<div class="realm-row ${done ? 'done' : ''} ${locked ? 'locked' : ''}">
+          <div class="rr-main"><b>${r.name}</b><span>${locked ? 'Lv ' + r.level + ' required' : `${caught} / 7 species`}</span></div>
+          <div class="rr-bar"><i style="width:${pct}%"></i></div>
+          <div class="rr-status">${done ? 'COMPLETE ✓ +750c +500 XP' : (locked ? 'LOCKED' : 'Catch all 7 for +750 coins & +500 XP')}</div>
+        </div>`;
+      }).join('');
+      const banner = state.completed
+        ? `<div class="j-banner gold">✺ Atlas complete — every species discovered. You can replay the ending from Settings at any time.</div>`
+        : `<div class="j-banner">Compendium: ${caughtCount()} / ${SPECIES.length} species discovered.</div>`;
+      return banner + rows;
+    }
+    if (tab === 'creel') {
+      const total = state.creel.reduce((s, i) => s + (i.coins || 0), 0);
+      const cards = state.creel.map((it, idx) => {
+        const sp = SPECIES_BY_ID[it.spId]; if (!sp) return '';
+        const tier = TIERS[sp.tier], qual = QUALITIES[it.qIdx] || QUALITIES[0], v = VARIANTS[it.vIdx] || VARIANTS[0];
+        return `<div class="creel-card">
+          <canvas width="150" height="84" data-creel-thumb="${idx}"></canvas>
+          <div class="creel-name" style="color:${tier.color}">${sp.name}${state.favourite === sp.id ? ' ★' : ''}</div>
+          <div class="creel-meta">${fmtSize(it.size)} · ${fmtWeight(it.weight)} · ${qual.name}${v.id !== 'normal' ? ' · ' + v.name : ''}</div>
+          <button class="btn-mini" data-sell-creel="${idx}">Sell +${fmt(it.coins)} c</button>
+        </div>`;
+      }).join('');
+      return `<div class="journal-note creel-head"><span>Creel: <b>${state.creel.length}</b> / ${CREEL_CAP} · total value <b class="gold">◆ ${fmt(total)}</b></span><button class="btn-mini" data-sell-all ${state.creel.length ? '' : 'disabled'}>Sell all</button></div>
+        ${state.creel.length ? `<div class="creel-grid">${cards}</div>` : `<div class="journal-empty">Your Creel is empty. On a catch result, choose <b>Keep</b> to store it here — or <b>Release</b> for bonus XP and <b>Sell</b> for instant coins. Kept fish can also be used in Tackle Shop bait crafting.</div>`}`;
+    }
+    if (tab === 'postcards') {
+      if (!state.postcards.length) return `<div class="journal-empty">No postcards yet. On any catch result, press <b>Save Postcard</b> to paint a snapshot into this album.</div>`;
+      const cards = state.postcards.map((pc, i) => {
+        const sp = SPECIES_BY_ID[pc.spId]; if (!sp) return '';
+        return `<div class="postcard-card">
+          <canvas width="300" height="200" data-postcard-thumb="${i}"></canvas>
+          <div class="pc-meta"><b>${sp.name}</b><span>${fmtSize(pc.size)} · ${fmtWeight(pc.weight)}</span></div>
+          <button class="btn-mini" data-dl-postcard="${i}">Download again</button>
+        </div>`;
+      }).join('');
+      return `<div class="journal-note">Your postcard album holds up to 12 recent catches.</div><div class="postcard-grid">${cards}</div>`;
+    }
+    if (tab === 'log') {
+      if (!state.log.length) return `<div class="journal-empty">Your fishing log is empty. Every catch records its size, quality, realm, spot, time and weather here.</div>`;
+      const rows = state.log.map(l => {
+        const sp = SPECIES_BY_ID[l.spId]; if (!sp) return '';
+        const tier = TIERS[sp.tier], qual = QUALITIES[l.qIdx] || QUALITIES[0];
+        const date = l.when ? new Date(l.when).toLocaleDateString() : '';
+        return `<div class="log-row">
+          <i class="dot" style="background:${tier.color}"></i>
+          <div class="log-main"><b style="color:${tier.color}">${sp.name}${state.favourite === sp.id ? ' ★' : ''}</b><span>${fmtSize(l.size)} · ${fmtWeight(l.weight)} · ${qual.name} · ${fmt(l.coins)} c</span></div>
+          <div class="log-where"><span>${(REALM_BY_ID[l.realm] || {}).name || ''} · ${l.spot || ''}</span><em>${l.tod || ''} · ${l.weather || ''}${date ? ' · ' + date : ''}</em></div>
+        </div>`;
+      }).join('');
+      return `<div class="journal-note">Most recent catches first.</div><div class="log-list">${rows}</div>`;
+    }
+    // settings
+    const s = state.settings || {};
+    const slider = (key, label) => `<label class="set-row"><span>${label}</span><input type="range" min="0" max="100" value="${Math.round((s[key] != null ? s[key] : 0.5) * 100)}" data-vol="${key}"><b>${Math.round((s[key] != null ? s[key] : 0.5) * 100)}%</b></label>`;
+    return `<div class="settings">
+      <div class="set-group"><h4>Audio</h4>
+        ${slider('volMaster', 'Master volume')}${slider('volMusic', 'Music volume')}${slider('volSfx', 'Sound effects')}
+      </div>
+      <div class="set-group"><h4>Accessibility</h4>
+        <label class="set-check"><input type="checkbox" data-setting="reducedMotion" ${s.reducedMotion ? 'checked' : ''}><span><b>Reduced motion</b><em>Fewer weather particles, no travel zoom or ambient leaps.</em></span></label>
+        <label class="set-check"><input type="checkbox" data-setting="largeText" ${s.largeText ? 'checked' : ''}><span><b>Larger text</b><em>Increases HUD and menu text sizes.</em></span></label>
+        <label class="set-check"><input type="checkbox" data-setting="highContrast" ${s.highContrast ? 'checked' : ''}><span><b>High contrast</b><em>Brighter borders and stronger contrast on UI panels.</em></span></label>
+      </div>
+      <div class="set-group"><h4>World</h4>
+        <div class="set-row"><span>Time & weather: <b>${todInfo().name} · ${currentWeather().name}</b></span><button class="btn-mini" data-rest>Rest until next phase</button></div>
+        ${state.completed ? '<div class="set-row"><span>Atlas complete</span><button class="btn-mini" data-replay-endgame>Replay ending</button></div>' : ''}
+        <div class="set-row"><span>Display</span><button class="btn-mini" data-fullscreen>Toggle fullscreen</button></div>
+      </div>
+      <div class="set-group"><h4>Save data</h4>
+        <div class="set-row"><span>Progress is stored locally in your browser.</span><span class="set-actions"><button class="btn-mini" data-export-save>Export save</button><label class="btn-mini file-btn">Import save<input type="file" id="importSave" accept=".json,application/json"></label><button class="btn-mini danger" data-reset-save>Reset save</button></span></div>
+      </div>
+    </div>`;
+  }
+
+  function journalHtml() {
+    const tabs = [['quests', 'Goals'], ['achievements', 'Achievements'], ['realms', 'Realms'], ['creel', 'Creel'], ['postcards', 'Postcards'], ['log', 'Log'], ['settings', 'Settings']];
+    const tabBar = tabs.map(([id, name]) => `<button class="tab ${journalTab === id ? 'active' : ''}" data-journal-tab="${id}">${name}</button>`).join('');
+    return `<div class="modal-head"><h2>Angler's Journal</h2><div class="head-note">${todInfo().name} · ${currentWeather().name} · Lv ${state.level}</div><button class="xbtn" data-close>✕</button></div>
+      <div class="tabs journal-tabs">${tabBar}</div>
+      <div class="journal-body">${journalTabHtml(journalTab)}</div>`;
+  }
+
+  function sellCreelIndex(idx) {
+    const it = state.creel[idx];
+    if (!it) return;
+    const sp = SPECIES_BY_ID[it.spId];
+    state.creel.splice(idx, 1);
+    state.coins += it.coins || 1;
+    state.stats.sold = (state.stats.sold || 0) + 1;
+    Sound.play('coin');
+    toast(`Sold ${sp ? sp.name : 'fish'} for ${fmt(it.coins || 1)} coins`, 'gold');
+    checkAchievements(); save(); updateHud();
+  }
+
+  function decorateJournal() {
+    sheet.querySelectorAll('[data-journal-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (journalTab === btn.dataset.journalTab) return;
+        journalTab = btn.dataset.journalTab;
+        Sound.play('click');
+        refreshJournal();
+      });
+    });
+    sheet.querySelectorAll('canvas[data-creel-thumb]').forEach(cv => {
+      const it = state.creel[parseInt(cv.dataset.creelThumb, 10)];
+      const sp = it && SPECIES_BY_ID[it.spId];
+      if (sp) Art.drawFishInto(cv.getContext('2d'), sp, 0, 0, cv.width, cv.height);
+    });
+    sheet.querySelectorAll('canvas[data-postcard-thumb]').forEach(cv => {
+      const pc = state.postcards[parseInt(cv.dataset.postcardThumb, 10)];
+      const res = pc && postcardRes(pc);
+      if (!res) return;
+      try {
+        const full = buildPostcard(res);
+        cv.getContext('2d').drawImage(full, 0, 0, cv.width, cv.height);
+      } catch (e) { /* ignore */ }
+    });
+    sheet.querySelectorAll('[data-claim-quest]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const q = state.quests[parseInt(btn.dataset.claimQuest, 10)];
+        if (!q || !q.done || q.claimed) return;
+        q.claimed = true;
+        state.coins += q.rewardCoins;
+        addXp(q.rewardXp);
+        Sound.play('coin');
+        toast(`Claimed: ${q.text}!`, 'gold');
+        checkAchievements(); save(); updateHud(); refreshJournal();
+      });
+    });
+    sheet.querySelectorAll('[data-sell-creel]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        sellCreelIndex(parseInt(btn.dataset.sellCreel, 10));
+        refreshJournal();
+      });
+    });
+    const sellAll = sheet.querySelector('[data-sell-all]');
+    if (sellAll) sellAll.addEventListener('click', () => {
+      if (!state.creel.length) return;
+      let sum = 0;
+      for (const it of state.creel) sum += it.coins || 1;
+      const n = state.creel.length;
+      state.creel = [];
+      state.coins += sum;
+      state.stats.sold = (state.stats.sold || 0) + n;
+      Sound.play('coin');
+      toast(`Sold ${n} fish for ${fmt(sum)} coins`, 'gold');
+      checkAchievements(); save(); updateHud(); refreshJournal();
+    });
+    sheet.querySelectorAll('[data-dl-postcard]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const pc = state.postcards[parseInt(btn.dataset.dlPostcard, 10)];
+        const res = pc && postcardRes(pc);
+        if (!res) return;
+        try {
+          const c = buildPostcard(res);
+          const a = document.createElement('a');
+          a.download = 'anglers-atlas-' + res.sp.id + '.png';
+          a.href = c.toDataURL('image/png');
+          document.body.appendChild(a); a.click(); a.remove();
+          toast('Postcard downloaded!', 'cyan'); Sound.play('click');
+        } catch (e) { toast('Could not download postcard.', 'warn'); }
+      });
+    });
+    // settings controls
+    sheet.querySelectorAll('input[data-vol]').forEach(inp => {
+      inp.addEventListener('input', () => {
+        const key = inp.dataset.vol;
+        const val = clamp(parseInt(inp.value, 10) || 0, 0, 100) / 100;
+        state.settings[key] = val;
+        const lab = inp.parentNode && inp.parentNode.querySelector('b');
+        if (lab) lab.textContent = Math.round(val * 100) + '%';
+        applySettings(); save();
+      });
+    });
+    sheet.querySelectorAll('input[data-setting]').forEach(inp => {
+      inp.addEventListener('change', () => {
+        state.settings[inp.dataset.setting] = !!inp.checked;
+        applySettings(); save(); Sound.play('click');
+      });
+    });
+    const restBtn = sheet.querySelector('[data-rest]');
+    if (restBtn) restBtn.addEventListener('click', () => { restToNextPhase(); refreshJournal(); });
+    const replayBtn = sheet.querySelector('[data-replay-endgame]');
+    if (replayBtn) replayBtn.addEventListener('click', () => { closeModal(); showEndgame(); });
+    const fsBtn = sheet.querySelector('[data-fullscreen]');
+    if (fsBtn) fsBtn.addEventListener('click', () => { Sound.play('click'); toggleFullscreen(); });
+    const expBtn = sheet.querySelector('[data-export-save]');
+    if (expBtn) expBtn.addEventListener('click', () => { Sound.play('click'); exportSave(); });
+    const impInp = document.getElementById('importSave');
+    if (impInp) impInp.addEventListener('change', () => { importSaveFile(impInp.files && impInp.files[0]); });
+    const resetBtn = sheet.querySelector('[data-reset-save]');
+    if (resetBtn) resetBtn.addEventListener('click', () => { Sound.play('click'); resetSave(); });
+  }
+
+  function refreshJournal() {
+    if (modalOpen !== 'journal') return;
+    sheet.innerHTML = journalHtml();
+    decorateJournal();
+    sheet.scrollTop = 0;
+  }
+  function openJournal(tab) {
+    if (transition) return;
+    if (tab) journalTab = tab;
+    if (modalOpen === 'journal') { refreshJournal(); return; }
+    openModal('journal', journalHtml());
+    decorateJournal();
+  }
+
+  /* ------------------------------------------------------------
      TACKLE SHOP
      ------------------------------------------------------------ */
   function shopHtml() {
@@ -1383,10 +2361,36 @@
         <div class="si-desc">${b.desc}</div>
       </div>`;
     }).join('');
-    return `<div class="modal-head"><h2>Tackle Shop</h2><div class="head-note gold">◆ ${fmt(state.coins)} coins</div><button class="xbtn" data-close>✕</button></div>
+    const modEff = { line: l => `Fight ease +${l * 12}%`, hook: l => `Bite window +${l * 12}%`, float: l => `Bite wait -${l * 8}%` };
+    const mods = MOD_DEFS.map(m => {
+      const lvl = modLevel(m.id), maxed = lvl >= m.tiers.length;
+      let action;
+      if (maxed) action = `<span class="owned active">MAXED</span>`;
+      else {
+        const next = m.tiers[lvl];
+        const can = state.level >= next.level && state.coins >= next.cost;
+        action = `<button class="buy ${can ? '' : 'disabled'}" data-buy-mod="${m.id}">${fmt(next.cost)} c${state.level < next.level ? ` · Lv ${next.level}` : ''}</button>`;
+      }
+      return `<div class="shop-item mod-item ${maxed ? 'owned' : ''}">
+        <div class="si-head"><b>${m.name} <small class="mod-tier">T${lvl}/${m.tiers.length}</small></b>${action}</div>
+        <div class="si-desc">${m.desc}</div>
+        <div class="si-stats"><span>${modEff[m.id](lvl)}</span></div>
+      </div>`;
+    }).join('');
+    const creelFish = state.creel.length;
+    const crafts = CRAFT_RECIPES.map(rec => {
+      const count = (state.buffs && state.buffs[rec.id]) | 0;
+      const can = creelFish >= 1 && state.coins >= rec.cost;
+      return `<div class="shop-item craft-item ${count > 0 ? 'active' : ''}">
+        <div class="si-head"><b>${rec.sym} ${rec.name} <small class="mod-tier">×${count}</small></b><button class="buy ${can ? '' : 'disabled'}" data-craft="${rec.id}">${rec.cost} c + 1 fish</button></div>
+        <div class="si-desc">${rec.desc} Uses one fish from your Creel (${creelFish}/${CREEL_CAP}).</div>
+      </div>`;
+    }).join('');
+    return `<div class="modal-head"><h2>Tackle Shop</h2><div class="head-note gold">◆ ${fmt(state.coins)} coins · Creel ${creelFish}/${CREEL_CAP}</div><button class="xbtn" data-close>✕</button></div>
       <div class="shop-cols">
         <div class="shop-col"><h4>Rods</h4>${rods}</div>
         <div class="shop-col"><h4>Bait <small>— unlock once, use forever</small></h4>${baits}</div>
+        <div class="shop-col"><h4>Rod Upgrades</h4>${mods}<h4>Craft Bait</h4>${crafts}</div>
       </div>`;
   }
   function refreshShop() {
@@ -1431,6 +2435,36 @@
         Sound.play('click');
       });
     });
+    sheet.querySelectorAll('[data-buy-mod]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const m = MOD_DEFS.find(x => x.id === btn.dataset.buyMod);
+        if (!m) return;
+        const lvl = modLevel(m.id);
+        if (lvl >= m.tiers.length) return;
+        const next = m.tiers[lvl];
+        if (state.level < next.level) { toast(`Requires Lv ${next.level}.`, 'warn'); return; }
+        if (state.coins < next.cost) { toast('Not enough coins.', 'warn'); return; }
+        state.coins -= next.cost;
+        state.mods[m.id] = lvl + 1;
+        Sound.play('coin');
+        toast(`${m.name} upgraded to tier ${lvl + 1}!`, 'gold');
+        checkAchievements(); save(); updateHud(); refreshShop();
+      });
+    });
+    sheet.querySelectorAll('[data-craft]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const rec = CRAFT_RECIPES.find(x => x.id === btn.dataset.craft);
+        if (!rec) return;
+        if (state.creel.length < 1) { toast('Keep a fish in your Creel first to craft bait.', 'warn'); return; }
+        if (state.coins < rec.cost) { toast('Not enough coins.', 'warn'); return; }
+        state.coins -= rec.cost;
+        state.creel.shift();
+        state.buffs[rec.id] = ((state.buffs[rec.id] | 0) + 4);
+        Sound.play('coin');
+        toast(`Crafted ${rec.name}! (${state.buffs[rec.id]} casts ready)`, 'gold');
+        checkAchievements(); save(); updateHud(); refreshShop();
+      });
+    });
   }
 
   /* ------------------------------------------------------------
@@ -1451,10 +2485,12 @@
           <li>Wait for the bite. When <b>!</b> appears, <b>click / SPACE</b> fast to set the hook. Rarer fish sometimes <b>double-bite</b> — you will see <b>DOUBLE BITE!</b> and have to set the hook twice.</li>
           <li>Win the minigame to land the fish. Its style depends on the species, and its difficulty scales with fish tier, realm and your level + rod.</li>
           <li><b>Bait types</b> matter: each fish lists its preferred bait in the Compendium (even before you catch it). Commons and uncommons split across the realm's two baits, rares prefer the realm's secondary bait, legendaries prefer its primary bait, and <b>mythics only bite Spirit Bait</b>.</li>
+          <li><b>Read the water:</b> time of day, weather, your current spot (the SPOT chip on the bait rail) and glowing feeding rings all shift what bites. Floating lily pads, rocks, kelp and driftwood can snag a cast — tap / press SPACE to free the line.</li>
+          <li><b>Choose what happens to a catch:</b> <b>Sell</b> for coins, <b>Keep</b> it in your Creel to sell or use in bait crafting, or <b>Release</b> it for bonus XP. The <b>Journal</b> holds daily goals, achievements, realm milestones, your Creel, postcard album, fishing log and settings.</li>
         </ol>
         <h3>Techniques</h3>
         <div class="help-styles">${styleRows}</div>
-        <p class="help-foot">Everything is playable with mouse or touch alone — Song of the Catch has on-screen ◀ ▶ ● buttons, and the keyboard shortcuts (←/→ or A/D, SPACE) still work too. Coins buy rods (easier fights, better quality and luck) and permanent bait unlocks. Progress saves automatically. Press ESC to close menus. Sound on/off is the ♪ button. The <b>Tank</b> is a quiet corner where your catches swim, and each result card can be saved as a postcard.</p>
+        <p class="help-foot">Everything is playable with mouse or touch alone — Song of the Catch has on-screen ◀ ▶ ● buttons, and the keyboard shortcuts (←/→ or A/D, SPACE) still work too. Coins buy rods, permanent bait unlocks, rod upgrades and crafted bait; progress saves automatically. Press ESC to close menus. Sound on/off is the ♪ button. The <b>Tank</b> is a quiet corner where your catches swim (with decorations), each result card can be saved as a postcard, and Settings has volume, accessibility, fullscreen and save import/export.</p>
       </div>`;
   }
   function openHelp(lock) {
@@ -1471,6 +2507,12 @@
     } else if (mode === 'cast') {
       castT += dt;
       if (castT >= 0.55) landCast();
+    } else if (mode === 'tangle') {
+      if (tangle) {
+        tangle.t -= dt;
+        if (bobber) bobber.dip = 4 + Math.sin(time * 22) * 1.4;
+        if (tangle.t <= 0) finishTangle();
+      } else { mode = 'idle'; }
     } else if (mode === 'wait') {
       if (bobber) bobber.dip = Math.max(0, bobber.dip - dt * 26);
       waitT -= dt;
@@ -1564,6 +2606,19 @@
 
     const horizon = L.horizon;
     const sceneL = L.sceneL, sceneR = L.sceneR;
+    const tod = todInfo(), wx = currentWeather();
+    // time-of-day + weather tint over the whole scene
+    const sceneW = L.sceneR - L.sceneL, sceneH = L.sceneB - L.sceneT;
+    if (tod.tintA > 0) g.rect(sceneL, L.sceneT, sceneW, sceneH).fill({ color: parseInt(tod.tint.slice(1), 16), alpha: tod.tintA });
+    if (wx.tintA > 0) g.rect(sceneL, L.sceneT, sceneW, sceneH).fill({ color: parseInt(wx.tint.slice(1), 16), alpha: wx.tintA });
+    if (wx.rain > 0) {
+      for (let i = 0; i < 46; i++) {
+        const rx = sceneL + ((i * 137.5 + time * 260) % sceneW);
+        const ry = L.sceneT + ((i * 97.3 + time * 520) % sceneH);
+        g.moveTo(rx, ry); g.lineTo(rx - 7, ry + 24);
+      }
+      g.stroke({ width: 1.3, color: 0xcfe8ff, alpha: 0.16 + wx.rain * 0.14 });
+    }
     // water shimmer
     const shimmerN = L.portrait ? 6 : 5;
     for (let i = 0; i < shimmerN; i++) {
@@ -1599,6 +2654,40 @@
       g.circle(s.x, s.y, s.size * clamp(s.life / s.max, 0, 1)).fill({ color: s.col, alpha: clamp(s.life / s.max, 0, 1) * 0.9 });
     }
 
+    // visible snags / environmental hazards
+    for (const s of snags) {
+      const sy = s.y + Math.sin(time * 1.1 + s.ph) * 2;
+      if (s.type === 'lily') {
+        g.ellipse(s.x, sy, s.r * 1.15, s.r * 0.4).fill({ color: 0x3f7a52, alpha: 0.85 });
+        g.ellipse(s.x + 6, sy - 3, s.r * 0.7, s.r * 0.25).fill({ color: 0x559668, alpha: 0.6 });
+        g.circle(s.x - 5, sy - 4, 4).fill({ color: 0xffc2e8, alpha: 0.9 });
+      } else if (s.type === 'rock') {
+        g.ellipse(s.x, sy + 3, s.r * 0.8, s.r * 0.52).fill({ color: 0x4d5660, alpha: 0.92 });
+        g.ellipse(s.x - 4, sy - 2, s.r * 0.45, s.r * 0.22).fill({ color: 0x7b8794, alpha: 0.45 });
+      } else if (s.type === 'kelp') {
+        for (let k = -1; k <= 1; k++) {
+          const kx = s.x + k * s.r * 0.36;
+          const sway = Math.sin(time * 1.2 + s.ph + k) * 6;
+          g.moveTo(kx, sy + 6); g.quadraticCurveTo(kx + sway, sy - s.r * 0.5, kx + sway * 0.5, sy - s.r);
+        }
+        g.stroke({ width: 4, color: 0x3f8a5a, alpha: 0.8, cap: 'round' });
+      } else {
+        g.moveTo(s.x - s.r * 0.9, sy + 2); g.lineTo(s.x + s.r * 0.9, sy - 4);
+        g.stroke({ width: 7, color: 0x6a4a2e, alpha: 0.9, cap: 'round' });
+        g.moveTo(s.x - s.r * 0.1, sy - 1); g.lineTo(s.x + s.r * 0.35, sy - s.r * 0.45);
+        g.stroke({ width: 4, color: 0x6a4a2e, alpha: 0.8, cap: 'round' });
+      }
+    }
+    // feeding rings (active fish hotspots)
+    for (const hs of hotspots) {
+      const fade = clamp(Math.min(hs.t / 0.6, (hs.dur - hs.t) / 0.6), 0, 1);
+      for (let k = 0; k < 3; k++) {
+        const rr = hs.r * (0.32 + k * 0.3) + Math.sin(time * 2.2 + hs.ph + k) * 4;
+        g.ellipse(hs.x, hs.y, rr, rr * 0.36).stroke({ width: 2.2 - k * 0.4, color: k === 1 ? glowNum : accentNum, alpha: (0.55 - k * 0.13) * fade });
+      }
+      g.circle(hs.x, hs.y, 3 + Math.sin(time * 3 + hs.ph) * 1.2).fill({ color: 0xffffff, alpha: 0.45 * fade });
+    }
+
     // cast / bobber visuals
     if (mode === 'cast') {
       const p = clamp(castT / 0.55, 0, 1);
@@ -1606,7 +2695,7 @@
       const by = castFrom.y + (castTo.y - castFrom.y) * p - Math.sin(p * Math.PI) * 96;
       drawLine(g, tipPos.x, tipPos.y, bx, by, 6);
       drawBobber(g, bx, by);
-    } else if (bobber && (mode === 'wait' || mode === 'bite' || mode === 'fight')) {
+    } else if (bobber && (mode === 'wait' || mode === 'bite' || mode === 'fight' || mode === 'tangle')) {
       const by = bobber.y + (bobber.dip || 0) + (mode === 'wait' ? Math.sin(time * 2.2) * 1.6 : 0);
       if (mode === 'fight' && hookedSprite) {
         const sw = Math.sin(time * 2.7) * 24 + Math.sin(time * 7.1) * 5;
@@ -1677,6 +2766,7 @@
         ? `HOLD / TAP to charge  •  ${baitName}`
         : `HOLD mouse / SPACE to charge a cast  •  Bait: ${baitName}  •  Deeper casts reach rarer water`;
       else if (mode === 'charge') hint = power < CAST_MIN ? 'TOO WEAK — keep holding!' : power > CAST_MAX ? 'TOO STRONG — release sooner!' : 'RELEASE to cast!';
+      else if (mode === 'tangle') hint = 'TANGLED — TAP / SPACE to free the line!';
       else if (mode === 'wait') hint = 'Wait for a bite…';
       else if (mode === 'bite') {
         if (pendingDouble) hint = biteStage >= 2 ? 'DOUBLE BITE — TAP / CLICK AGAIN!' : 'DOUBLE BITE — get ready for the second strike!';
@@ -1730,6 +2820,7 @@
     const p = toLogical(e); mouse = p;
     if (transition || modalOpen) return;
     if (mode === 'idle') { startCharge('pointer'); }
+    else if (mode === 'tangle') { freeTangle(); }
     else if (mode === 'bite') { hookBite(); }
     else if (mode === 'fight') { forwardPointer('down', p); }
   });
@@ -1764,6 +2855,7 @@
     if (mode === 'fight' && mini) { mini.key(e.code, true); return; }
     if (e.code === 'Space' || e.code === 'Enter') {
       if (mode === 'idle') startCharge('key');
+      else if (mode === 'tangle') freeTangle();
       else if (mode === 'bite') hookBite();
     }
   });
@@ -1789,6 +2881,7 @@
         else if (id === 'compendium') openCompendium();
         else if (id === 'shop') openShop();
         else if (id === 'tank') openTank();
+        else if (id === 'journal') openJournal();
         else if (id === 'help') openHelp(false);
       });
     });
@@ -1932,9 +3025,13 @@
     applySceneLayout(false);
     resizeRenderer();
     bindTopButtons();
+    if (tutorialSkipEl) tutorialSkipEl.addEventListener('click', () => { Sound.play('click'); skipTutorial(); });
+    ensureQuests();
+    applySettings();
     updateHud();
     setRealm();
     Sound.setMuted(state.muted);
+    updateTutorialUI();
 
     // first-time intro
     if (!state.introSeen) {
@@ -1945,6 +3042,7 @@
     app.ticker.add((ticker) => {
       const dt = Math.min(0.05, ticker.deltaMS / 1000);
       time += dt;
+      advanceEnvironment(dt);
       updateAmbient(dt);
       updateTravel(dt);
       if (!modalOpen && !transition) updatePlay(dt);
@@ -1974,7 +3072,23 @@
     get leaps() { return leaps.length; },
     get tank() { return tankList().slice(); },
     get layout() { return { vw: L.vw, vh: L.vh, portrait: L.portrait, ox: L.ox, oy: L.oy, horizon: L.horizon, hand: { x: L.hand.x, y: L.hand.y }, box: { x: L.box.x, y: L.box.y, w: L.box.w, h: L.box.h } }; },
+    get journalTab() { return journalTab; },
+    get snags() { return snags.length; },
+    get hotspots() { return hotspots.length; },
+    get tutorialStep() { return state.tutorial; },
+    get pendingResult() { return !!pendingResult; },
     spawnLeap() { return !!spawnAmbientLeap(true); },
+    spawnHotspot() { return !!spawnHotspot(true); },
+    openJournal(tab) { openJournal(tab); },
+    setTimePhase(id) { setTimePhase(id); },
+    restToNextPhase() { restToNextPhase(); },
+    ensureQuests(force) { ensureQuests(!!force); },
+    debugSnagCast() {
+      if (!snags.length) return false;
+      castTo = { x: snags[0].x, y: snags[0].y }; castFrom = { x: L.hand.x, y: L.hand.y };
+      castFail = null; castPower = 0.5; castT = 0.56; mode = 'cast';
+      return true;
+    },
     forceNextDoubleBite() { forceDoubleBite = true; },
     skipWait() { if (mode === 'wait' && pending) waitT = 0.0001; },
     winFight() { if (mini && !mini.finished) { mini.won = true; mini.progress = 1; mini.finished = true; } },
@@ -1984,6 +3098,7 @@
       else if (id === 'compendium') openCompendium();
       else if (id === 'shop') openShop();
       else if (id === 'tank') openTank();
+      else if (id === 'journal') openJournal();
       else if (id === 'help') openHelp(false);
     },
     closeModal,
