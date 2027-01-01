@@ -549,6 +549,10 @@
     this.ph0 = Math.random() * 6.28;
     this.R = clamp(40 - 9 * this.d, 22, 37);
     this.t = 0; this.progress = 0.3;
+    // Current pattern varies every fight: 4 path shapes x 2 bead motions.
+    this.patterns = ['serpentine', 'zigzag', 'whirlpool', 'undertow'];
+    this.pat = this.patterns[Math.floor(Math.random() * this.patterns.length)];
+    this.motion = (this.pat === 'whirlpool' || Math.random() < 0.5) ? 'sweep' : 'full';
     this.bead = this.beadAt(0);
     this.orb = { x: this.bead.x, y: this.bead.y };
     this.onPath = true;
@@ -562,13 +566,37 @@
   }
   TraceMini.prototype.path = function (s, time) {
     const ph = time * this.w + this.ph0;
-    return {
-      x: 22 + s * 468,
-      y: 96 + 38 * Math.sin(s * 5.6 + ph) + 18 * Math.sin(s * 9.3 - ph * 1.7)
-    };
+    switch (this.pat) {
+      case 'zigzag': {
+        // rapids: sharp alternating current (triangle wave)
+        const tri = Math.asin(Math.sin(s * Math.PI * 2 * 3.5 + ph)) / (Math.PI / 2);
+        return { x: 22 + s * 468, y: 96 + 40 * tri };
+      }
+      case 'whirlpool': {
+        // whirlpool: a looping Lissajous curl the orb has to circle
+        const th = s * Math.PI * 2 * 0.85 + ph * 0.3;
+        return { x: 256 + 132 * Math.cos(th), y: 94 + 44 * Math.sin(2 * th) };
+      }
+      case 'undertow': {
+        // undertow: folding ribbon that doubles back on itself
+        return {
+          x: 52 + s * 408 + 34 * Math.sin(s * 6.5 + ph),
+          y: 96 + 38 * Math.cos(s * 5 + ph * 0.9)
+        };
+      }
+      case 'serpentine':
+      default:
+        return {
+          x: 22 + s * 468,
+          y: 96 + 38 * Math.sin(s * 5.6 + ph) + 18 * Math.sin(s * 9.3 - ph * 1.7)
+        };
+    }
   };
   TraceMini.prototype.beadAt = function (time) {
-    const s = 0.5 + 0.30 * Math.sin(time * this.w);
+    // 'sweep' rides the middle of the current; 'full' runs nearly end to end
+    const s = this.motion === 'full'
+      ? 0.5 + 0.44 * Math.sin(time * this.w * 0.8)
+      : 0.5 + 0.30 * Math.sin(time * this.w);
     const p = this.path(s, time);
     p.s = s;
     return p;
@@ -597,17 +625,15 @@
   TraceMini.prototype.draw = function () {
     const g = this.g; g.clear();
     drawBar(g, 30, 14, 452, 10, this.progress, COL.cyan, COL.panel);
-    // current
+    // current (sampled along s so every pattern — including loops and folds — draws correctly)
     const pts = [];
-    for (let i = 30; i <= 482; i++) {
-      const s = (i - 22) / 468;
-      pts.push(this.path(clamp(s, 0, 1), this.t));
-    }
+    const segs = 76;
+    for (let i = 0; i <= segs; i++) pts.push(this.path(i / segs, this.t));
     g.moveTo(pts[0].x, pts[0].y);
-    for (let i = 1; i < pts.length; i += 3) g.lineTo(pts[i].x, pts[i].y);
+    for (let i = 1; i < pts.length; i++) g.lineTo(pts[i].x, pts[i].y);
     g.stroke({ width: 12, color: COL.cyan, alpha: 0.09, cap: 'round', join: 'round' });
     g.moveTo(pts[0].x, pts[0].y);
-    for (let i = 1; i < pts.length; i += 3) g.lineTo(pts[i].x, pts[i].y);
+    for (let i = 1; i < pts.length; i++) g.lineTo(pts[i].x, pts[i].y);
     g.stroke({ width: 3, color: COL.cyan, alpha: 0.55, cap: 'round', join: 'round' });
 
     // bead target zone

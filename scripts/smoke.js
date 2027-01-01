@@ -58,6 +58,15 @@ const CHROME_CANDIDATES = [
   await new Promise(r => setTimeout(r, 600));
   await page.screenshot({ path: shot('01-idle.png') });
 
+  // top-bar buttons must keep identical sizes when the sound toggle changes its glyph
+  const topOn = await page.evaluate(() => Array.from(document.querySelectorAll('.topbtns button')).map(b => { const r = b.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); }));
+  await page.click('#muteBtn');
+  await new Promise(r => setTimeout(r, 180));
+  const topOff = await page.evaluate(() => Array.from(document.querySelectorAll('.topbtns button')).map(b => { const r = b.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); }));
+  await page.click('#muteBtn');
+  await new Promise(r => setTimeout(r, 180));
+  console.log('TOPBAR:', JSON.stringify({ on: topOn, off: topOff, stable: JSON.stringify(topOn) === JSON.stringify(topOff) }));
+
   // --- art generation stress test ---
   const artRes = await page.evaluate(() => {
     try {
@@ -152,6 +161,27 @@ const CHROME_CANDIDATES = [
       while (!m.finished && presses < 12) { m.pointer('down', 256, 90); presses++; }
       out.mashSnap = { finished: m.finished, won: m.won, presses, snap: +(+m.snap).toFixed(2), progress: +(+m.progress).toFixed(2) };
     } catch (e) { out.mashSnap = { error: e.stack || String(e) }; }
+    // Current Trace: all four current patterns stay in bounds and are winnable
+    try {
+      const sp = D.SPECIES_BY_ID[spFor.trace];
+      const res = {};
+      for (const pat of ['serpentine', 'zigzag', 'whirlpool', 'undertow']) {
+        for (const mot of (pat === 'whirlpool' ? ['sweep'] : ['sweep', 'full'])) {
+          const m = window.Minigames.create('trace', { d: 1.0, tier: 2, sp });
+          m.pat = pat; m.motion = mot;
+          let inb = true;
+          for (let ti = 0; ti <= 8; ti++) for (let si = 0; si <= 24; si++) {
+            const pt = m.path(si / 24, ti * 0.5);
+            if (!(pt.x >= 6 && pt.x <= 506 && pt.y >= 24 && pt.y <= 182)) inb = false;
+          }
+          m.bead = m.beadAt(0); m.orb.x = m.bead.x; m.orb.y = m.bead.y;
+          let steps = 0;
+          while (!m.finished && steps < 5000) { steps++; stepInput(m, 'trace'); m.update(0.016); }
+          res[pat + '/' + mot] = { won: m.won, inBounds: inb, steps };
+        }
+      }
+      out.tracePatterns = res;
+    } catch (e) { out.tracePatterns = { error: e.stack || String(e) }; }
     // random-input robustness: must never throw or hang
     try {
       for (const style of ['tap', 'mash', 'bar', 'aim', 'tension', 'rhythm', 'tug', 'trace', 'duel']) {
@@ -184,11 +214,16 @@ const CHROME_CANDIDATES = [
     return false;
   }
 
+  // Cast until the game-time power meter reaches the target (robust to slow headless FPS).
+  async function castAt(targetPower) {
+    await page.mouse.move(640, 420);
+    await page.mouse.down();
+    await until(p => window.AA.mode === 'charge' && window.AA.power >= p, 5000, 25, targetPower);
+    await page.mouse.up();
+  }
+
   // --- full cast -> bite -> fight -> catch flow ---
-  await page.mouse.move(640, 420);
-  await page.mouse.down();
-  await new Promise(r => setTimeout(r, 620));
-  await page.mouse.up();
+  await castAt(0.5);
   await new Promise(r => setTimeout(r, 250));
   const m1 = await page.evaluate(() => window.AA.mode);
   await until(() => window.AA.mode === 'wait', 6000);
@@ -218,7 +253,7 @@ const CHROME_CANDIDATES = [
   await new Promise(r => setTimeout(r, 300));
 
   // --- defeat path ---
-  await page.mouse.move(700, 430); await page.mouse.down(); await new Promise(r => setTimeout(r, 300)); await page.mouse.up();
+  await castAt(0.5);
   await until(() => window.AA.mode === 'wait', 6000);
   await page.evaluate(() => window.AA.skipWait());
   await until(() => window.AA.mode === 'bite', 4000);
@@ -236,18 +271,23 @@ const CHROME_CANDIDATES = [
   await until(() => window.AA.mode === 'idle', 4000);
 
   // --- underthrow / overthrow cast fails ---
+  await until(() => window.AA.mode === 'idle', 4000);
   const failsBefore = await page.evaluate(() => window.AA.state.stats.failedCasts || 0);
-  await page.mouse.move(640, 420); await page.mouse.down(); await new Promise(r => setTimeout(r, 25)); await page.mouse.up();
+  // instant tap = underthrow (power starts at 0.05, below CAST_MIN 0.12)
+  await page.mouse.move(640, 420); await page.mouse.down(); await page.mouse.up();
   await until(n => window.AA.mode === 'idle' && (window.AA.state.stats.failedCasts || 0) > n, 5000, 100, failsBefore);
   const underFails = await page.evaluate(() => window.AA.state.stats.failedCasts || 0);
-  await page.mouse.move(640, 420); await page.mouse.down(); await new Promise(r => setTimeout(r, 1000)); await page.mouse.up();
+  // hold until the meter passes CAST_MAX 0.90 = overthrow
+  await page.mouse.move(640, 420); await page.mouse.down();
+  await until(() => window.AA.mode === 'charge' && window.AA.power > 0.93, 5000, 25);
+  await page.mouse.up();
   await until(n => window.AA.mode === 'idle' && (window.AA.state.stats.failedCasts || 0) > n, 5000, 100, underFails);
   const overFails = await page.evaluate(() => window.AA.state.stats.failedCasts || 0);
   console.log('CAST-FAILS:', JSON.stringify({ before: failsBefore, afterUnderthrow: underFails, afterOverthrow: overFails, casts: await page.evaluate(() => window.AA.state.stats.casts) }));
 
   // --- double bite: first hook click arms a second, faster prompt ---
   await page.evaluate(() => { window.AA.forceNextDoubleBite(); });
-  await page.mouse.move(640, 420); await page.mouse.down(); await new Promise(r => setTimeout(r, 450)); await page.mouse.up();
+  await castAt(0.5);
   await until(() => window.AA.mode === 'wait', 6000);
   await page.evaluate(() => window.AA.skipWait());
   await until(() => window.AA.mode === 'bite', 4000);

@@ -84,7 +84,7 @@
   let accentNum = parseInt(realm.pal.accent.slice(1), 16);
   let glowNum = parseInt(realm.pal.glow.slice(1), 16);
 
-  let bgSprite, ambLayer, partLayer, fxLayer, hudGfx, fightLayer, textLayer;
+  let world, bgSprite, ambLayer, partLayer, fxLayer, hudGfx, fightLayer, textLayer;
   let zoneLabels = [], hintText, hintPillW = 0, biteText, biteNote;
 
   // pixi scene
@@ -317,7 +317,7 @@
     glowNum = parseInt(realm.pal.glow.slice(1), 16);
     bgSprite.texture = Art.getBackgroundTexture(realm);
     bgSprite.width = W; bgSprite.height = H;
-    bgSprite.scale.set(1);
+    if (world) world.scale.set(1);
     zoneLabels.forEach(t => { t.style.fill = realm.pal.accent; });
     rebuildAmbient();
     if (audioStarted) Sound.startMusic(realm.id);
@@ -397,16 +397,18 @@
       s.el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) scale(${sc.toFixed(2)})`;
       s.el.style.opacity = (Math.sin(frac * Math.PI) * cover * 0.85).toFixed(3);
     }
-    // camera push-through on the Pixi scene
-    if (bgSprite) {
+    // camera push-through: zoom the WHOLE world container (background, angler,
+    // rod/line, ambient fish, particles, HUD-gfx) so the rod never detaches from
+    // the angler while the scene zooms.
+    if (world) {
       const z = p < 0.5 ? 1 + 0.1 * smooth01(p / 0.5) : 0.94 + 0.06 * smooth01((p - 0.5) / 0.5);
-      bgSprite.scale.set(z);
+      world.scale.set(z);
     }
     if (p >= 1) {
       transition = null;
       travelOverlayEl.classList.add('hidden');
       hudEl.classList.remove('traveling');
-      if (bgSprite) bgSprite.scale.set(1);
+      if (world) world.scale.set(1);
       travelVeilEl.style.opacity = '0';
       travelRingsEl.style.opacity = '0';
       travelCaptionEl.style.opacity = '0';
@@ -1404,7 +1406,14 @@
     hudGfx = new PIXI.Graphics();
     fightLayer = new PIXI.Container();
     textLayer = new PIXI.Container();
-    stage.addChild(bgSprite, ambLayer, partLayer, fxLayer, hudGfx, fightLayer, textLayer);
+    // Everything that belongs to the scene (background, angler, rod, ambient life,
+    // particles, fight line/HUD-gfx) lives in one container so the travel zoom moves
+    // the whole picture together. Fight panel + text overlays stay outside it.
+    world = new PIXI.Container();
+    world.pivot.set(W / 2, H / 2);
+    world.position.set(W / 2, H / 2);
+    world.addChild(bgSprite, ambLayer, partLayer, fxLayer, hudGfx);
+    stage.addChild(world, fightLayer, textLayer);
 
     // zone labels
     const zoneDefs = [
@@ -1468,6 +1477,7 @@
     get pendingDouble() { return pendingDouble; },
     get biteStage() { return biteStage; },
     get castFail() { return castFail; },
+    get power() { return power; },
     forceNextDoubleBite() { forceDoubleBite = true; },
     skipWait() { if (mode === 'wait' && pending) waitT = 0.0001; },
     winFight() { if (mini && !mini.finished) { mini.won = true; mini.progress = 1; mini.finished = true; } },

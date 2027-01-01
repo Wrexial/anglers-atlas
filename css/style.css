@@ -81,13 +81,15 @@ button, .chip, .tab, .fish-card, .realm-card { -webkit-tap-highlight-color: tran
 .chip:nth-child(2) em { color: #7fe8ff; }
 .chip b { font-weight: 700; letter-spacing: .5px; }
 
-.topbtns { display: flex; gap: 6px; }
+.topbtns { display: flex; gap: 6px; align-items: center; }
 .topbtns button {
   font-family: inherit; font-weight: 700; font-size: 12px; letter-spacing: .6px;
   color: #cfe6f5; cursor: pointer;
   background: linear-gradient(180deg, rgba(20, 38, 58, .85), rgba(10, 20, 34, .85));
   border: 1px solid rgba(127, 232, 255, .26);
-  border-radius: 9px; padding: 8px 12px;
+  border-radius: 9px; padding: 0 12px;
+  height: 34px; display: inline-flex; align-items: center; justify-content: center;
+  line-height: 1; white-space: nowrap;
   transition: transform .12s ease, border-color .12s ease, box-shadow .12s ease, color .12s ease;
 }
 .topbtns button:hover {
@@ -95,7 +97,7 @@ button, .chip, .tab, .fish-card, .realm-card { -webkit-tap-highlight-color: tran
   box-shadow: 0 0 14px rgba(127, 232, 255, .22);
   transform: translateY(-1px);
 }
-#muteBtn { width: 36px; padding: 8px 0; font-size: 14px; color: #ffd166; }
+#muteBtn { width: 36px; height: 34px; padding: 0; font-size: 14px; line-height: 1; color: #ffd166; }
 #muteBtn.off { color: #ff8a9a; }
 
 /* ---------------- toasts ---------------- */
