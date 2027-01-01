@@ -26,10 +26,12 @@ PixiJS is vendored at `vendor/pixi.min.js`, so the game runs offline with no ins
 | The Haul | Mash SPACE / click — **stop** while it thrashes |
 | Starweave Bar | Move the mouse to keep the fish in your glowing zone |
 | Line Tension | Hold to reel inside the green band; release before the red snaps the line |
-| Song of the Catch | ← / A, → / D, SPACE on the beat |
+| Song of the Catch | Tap / click the on-screen ◀ ▶ ● buttons (or ← / A, → / D, SPACE) on the beat |
 | Current Trace | Move the mouse to stay on the glowing bead |
 | Legendary Duel | 2–3 of the above in a row |
 | Menus | ESC closes unlocked menus; `♪` toggles sound |
+
+**Mouse / touch only?** Everything is playable without a keyboard. On phones the 16:9 stage scales to fit the viewport (landscape recommended); Song of the Catch has on-screen ◀ ▶ ● buttons, and every other minigame uses tap, hold or drag.
 
 ## What's in it
 
@@ -45,6 +47,7 @@ PixiJS is vendored at `vendor/pixi.min.js`, so the game runs offline with no ins
 ![Compendium](shots/03-compendium.png)
 ![Snap Strike](shots/06-fight-tap.png)
 ![Result card](shots/15-result.png)
+![Song of the Catch on a phone](shots/mobile-rhythm.png)
 
 ## Project layout
 

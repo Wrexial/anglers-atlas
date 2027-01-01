@@ -25,7 +25,8 @@ html, body {
   box-shadow: 0 30px 90px rgba(0, 0, 0, .75), 0 0 0 1px rgba(127, 232, 255, .08);
 }
 
-#game { position: absolute; left: 0; top: 0; display: block; }
+#game { position: absolute; left: 0; top: 0; display: block; touch-action: none; -webkit-user-drag: none; }
+button, .chip, .tab, .fish-card, .realm-card { -webkit-tap-highlight-color: transparent; }
 
 #hud { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
 
@@ -155,6 +156,8 @@ html, body {
   backdrop-filter: blur(3px);
 }
 .sheet {
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
   position: relative;
   width: 1120px; max-height: 660px; overflow-y: auto;
   background: linear-gradient(180deg, #0f1c2e 0%, #0a1320 100%);

@@ -20,7 +20,12 @@ const CHROME_CANDIDATES = [
   const exe = CHROME_CANDIDATES.find(p => fs.existsSync(p));
   if (!exe) { console.error('No Chrome/Edge found'); process.exit(1); }
   const shotsDir = path.join(__dirname, '..', 'shots');
+  const extraDir = path.join(__dirname, '..', 'smoke-out');
   fs.mkdirSync(shotsDir, { recursive: true });
+  fs.mkdirSync(extraDir, { recursive: true });
+  // Curated README screenshots are refreshed in shots/; everything else goes to git-ignored smoke-out/.
+  const CURATED = new Set(['01-idle.png', '02-atlas.png', '03-compendium.png', '04-shop.png', '05-help.png', '06-fight-tap.png', '11-fight-rhythm.png', '13-fight-duel.png', '14-fight-mythic.png', '15-result.png']);
+  const shot = (name) => path.join(CURATED.has(name) ? shotsDir : extraDir, name);
 
   const errors = [];
   const browser = await puppeteer.launch({
@@ -51,7 +56,7 @@ const CHROME_CANDIDATES = [
   // close intro modal
   await page.evaluate(() => { if (window.AA) window.AA.closeModal(); });
   await new Promise(r => setTimeout(r, 600));
-  await page.screenshot({ path: path.join(shotsDir, '01-idle.png') });
+  await page.screenshot({ path: shot('01-idle.png') });
 
   // --- art generation stress test ---
   const artRes = await page.evaluate(() => {
@@ -72,13 +77,14 @@ const CHROME_CANDIDATES = [
     const out = {};
     const D = window.GAME_DATA;
     const spFor = { tap: 'minnow', mash: 'bluegill', bar: 'dace', tension: 'carp', rhythm: 'pickerel', trace: 'obsidian', duel: 'grandfather' };
+    // Pointer-only bot: every minigame must be winnable with touch / mouse alone.
     function stepInput(m, style) {
       switch (style) {
         case 'tap':
-          if (Math.abs(m.ringR - m.targetR) <= m.win * 0.4) m.strike();
+          if (Math.abs(m.ringR - m.targetR) <= m.win * 0.4) m.pointer('down', 256, 86);
           break;
         case 'mash':
-          if (m.phase !== 'thrash') m.press();
+          if (m.phase !== 'thrash') m.pointer('down', 256, 90);
           break;
         case 'bar':
           m.pointer('move', m.track.x + m.fx * m.track.w, 0);
@@ -88,8 +94,8 @@ const CHROME_CANDIDATES = [
           break;
         case 'rhythm':
           if (m.gap <= 0 && Math.abs(m.t - m.TT) <= m.tol * 0.5) {
-            const keys = ['ArrowLeft', 'ArrowRight', 'Space'];
-            m.pressKey(keys[m.beats[m.idx]]);
+            const c = m.buttonCenter(m.beats[m.idx]);
+            m.pointer('down', c.x, c.y);
           }
           break;
         case 'trace':
@@ -116,6 +122,18 @@ const CHROME_CANDIDATES = [
         out[style] = { won: m.won, finished: m.finished, steps, progress: +(+m.progress).toFixed(2), phases: style === 'duel' ? m.styles.join('+') : undefined };
       } catch (e) { out[style] = { error: e.stack || String(e) }; }
     }
+    // keyboard controls still work for Song of the Catch
+    try {
+      const sp = D.SPECIES_BY_ID[spFor.rhythm];
+      const m = window.Minigames.create('rhythm', { d: 1.0, tier: 1, sp });
+      let steps = 0;
+      while (!m.finished && steps < 5000) {
+        steps++;
+        if (m.gap <= 0 && Math.abs(m.t - m.TT) <= m.tol * 0.5) m.key(['ArrowLeft', 'ArrowRight', 'Space'][m.beats[m.idx]], true);
+        m.update(0.016);
+      }
+      out.rhythmKeyboard = { won: m.won, finished: m.finished, steps };
+    } catch (e) { out.rhythmKeyboard = { error: e.stack || String(e) }; }
     // random-input robustness: must never throw or hang
     try {
       for (const style of ['tap', 'mash', 'bar', 'tension', 'rhythm', 'trace', 'duel']) {
@@ -153,7 +171,7 @@ const CHROME_CANDIDATES = [
   await page.mouse.click(640, 420);
   await new Promise(r => setTimeout(r, 350));
   const m4 = await page.evaluate(() => window.AA.mode + '|' + (window.AA.mini ? window.AA.mini.constructor.name : ''));
-  await page.screenshot({ path: path.join(shotsDir, '10-fight-flow.png') });
+  await page.screenshot({ path: shot('10-fight-flow.png') });
   await page.evaluate(() => window.AA.winFight());
   await new Promise(r => setTimeout(r, 450));
   const res = await page.evaluate(() => ({
@@ -164,7 +182,7 @@ const CHROME_CANDIDATES = [
     coins: window.AA.state.coins, xp: window.AA.state.xp, level: window.AA.state.level
   }));
   console.log('FLOW:', JSON.stringify({ afterCast: m1, afterSkip: m2, bite: m3, fight: m4, res }));
-  await page.screenshot({ path: path.join(shotsDir, '15-result.png') });
+  await page.screenshot({ path: shot('15-result.png') });
   await page.evaluate(() => window.AA.closeModal());
   await new Promise(r => setTimeout(r, 300));
 
@@ -189,7 +207,7 @@ const CHROME_CANDIDATES = [
     await new Promise(r => setTimeout(r, wait));
     const len = await page.evaluate(() => ({ sheet: document.getElementById('sheet').innerHTML.length, modal: document.getElementById('modalRoot').className }));
     console.log('MODAL', id, JSON.stringify(len));
-    await page.screenshot({ path: path.join(shotsDir, file) });
+    await page.screenshot({ path: shot(file) });
     await page.evaluate(() => window.AA.closeModal());
     await new Promise(r => setTimeout(r, 250));
   }
@@ -214,10 +232,10 @@ const CHROME_CANDIDATES = [
     await new Promise(r => setTimeout(r, 700));
     const st = await page.evaluate(() => ({ mode: window.AA.mode, mini: window.AA.mini && window.AA.mini.constructor.name }));
     console.log('FIGHT-SHOT', spId, JSON.stringify(st));
-    await page.screenshot({ path: path.join(shotsDir, file) });
+    await page.screenshot({ path: shot(file) });
     await page.evaluate(() => window.AA.winFight());
     await new Promise(r => setTimeout(r, 250));
-    await page.screenshot({ path: path.join(shotsDir, file.replace('.png', '-result.png')) });
+    await page.screenshot({ path: shot(file.replace('.png', '-result.png')) });
     await page.evaluate(() => window.AA.closeModal());
     await new Promise(r => setTimeout(r, 250));
   }
@@ -228,7 +246,7 @@ const CHROME_CANDIDATES = [
   for (const r of realmIds) {
     await page.evaluate(id => window.AA.forceRealm(id), r);
     await new Promise(res => setTimeout(res, 750));
-    await page.screenshot({ path: path.join(shotsDir, 'realm-' + r + '.png') });
+    await page.screenshot({ path: shot('realm-' + r + '.png') });
   }
 
   console.log('ERRORS:', errors.length ? errors.join('\n') : 'none');

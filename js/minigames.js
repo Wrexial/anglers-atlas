@@ -373,6 +373,11 @@
   /* ==========================================================
      5. SONG OF THE CATCH (rhythm)
      ========================================================== */
+  const RHYTHM_X = [120, 256, 392], RHYTHM_Y = 157, RHYTHM_W = 120, RHYTHM_H = 42;
+  const RHYTHM_KEYS = ['ArrowLeft', 'ArrowRight', 'Space'];
+  const RHYTHM_LANE_COL = [COL.cyan, COL.gold, COL.white];
+  const RHYTHM_KEY_LABELS = ['\u2190 / A', '\u2192 / D', 'SPACE'];
+
   function RhythmMini(cfg) {
     this.d = cfg.d; this.tier = cfg.tier;
     this.N = 6 + (cfg.tier >= 2 ? 2 : 0) + (cfg.tier >= 4 ? 2 : 0);
@@ -397,14 +402,23 @@
     this.view.addChild(this.g);
     this.glyph = mkText('\u25CF', 34, COL.gold, 'bold', this.cx, this.cy);
     this.view.addChild(this.glyph);
-    this.legend = mkText('\u2190 / A          \u2192 / D          SPACE', 13, COL.dim, 'bold', 256, 174);
-    this.view.addChild(this.legend);
     this.counter = mkText('', 12, COL.dim, 'bold', 480, 14);
     this.view.addChild(this.counter);
+    // on-screen buttons so touch / mouse-only players can play too
+    this.btnFlash = [0, 0, 0];
+    this.btnGlyphs = [];
+    this.btnLabels = [];
+    for (let i = 0; i < 3; i++) {
+      const gl = mkText(this.glyphs[i], 19, RHYTHM_LANE_COL[i], 'bold', RHYTHM_X[i], RHYTHM_Y - 7);
+      this.view.addChild(gl); this.btnGlyphs.push(gl);
+      const lb = mkText(RHYTHM_KEY_LABELS[i], 9, COL.dim, 'bold', RHYTHM_X[i], RHYTHM_Y + 12);
+      this.view.addChild(lb); this.btnLabels.push(lb);
+    }
   }
   RhythmMini.prototype.update = function (dt) {
     if (this.finished) return;
     this.flash = Math.max(0, this.flash - dt * 4);
+    for (let i = 0; i < 3; i++) this.btnFlash[i] = Math.max(0, this.btnFlash[i] - dt * 5);
     if (this.gap > 0) { this.gap -= dt; this.draw(); return; }
     this.t += dt;
     if (this.t > this.TT + this.tol) {
@@ -427,11 +441,13 @@
     this.gap = 0.22;
   };
   RhythmMini.prototype.pressKey = function (code) {
-    if (this.finished || this.gap > 0) return;
+    if (this.finished || this.gap > 0) return false;
     const map = { ArrowLeft: 0, KeyA: 0, ArrowRight: 1, KeyD: 1, Space: 2, Enter: 2 };
-    if (!(code in map)) return;
-    if (this.idx >= this.beats.length) return;
-    if (map[code] === this.beats[this.idx] && Math.abs(this.t - this.TT) <= this.tol) {
+    if (!(code in map)) return false;
+    const lane = map[code];
+    this.btnFlash[lane] = 1;
+    if (this.idx >= this.beats.length) return false;
+    if (lane === this.beats[this.idx] && Math.abs(this.t - this.TT) <= this.tol) {
       Sound.play('hit'); this.flash = 1; this.flashCol = COL.green;
       this.resolve('hit');
     } else {
@@ -439,9 +455,19 @@
       this.resolve('miss');
     }
     this.draw();
+    return true;
   };
-  RhythmMini.prototype.pointer = function () { };
+  RhythmMini.prototype.pointer = function (type, x, y) {
+    if (type !== 'down' || this.finished || this.gap > 0) return;
+    for (let i = 0; i < 3; i++) {
+      if (Math.abs(x - RHYTHM_X[i]) <= RHYTHM_W / 2 + 12 && Math.abs(y - RHYTHM_Y) <= RHYTHM_H / 2 + 12) {
+        this.pressKey(RHYTHM_KEYS[i]);
+        return;
+      }
+    }
+  };
   RhythmMini.prototype.key = function (code, down) { if (down) this.pressKey(code); };
+  RhythmMini.prototype.buttonCenter = function (i) { return { x: RHYTHM_X[i], y: RHYTHM_Y }; };
   RhythmMini.prototype.draw = function () {
     const g = this.g; g.clear();
     const cx = this.cx, cy = this.cy;
@@ -468,6 +494,19 @@
     }
     for (let i = 0; i < this.maxMiss; i++) {
       g.circle(22 + i * 14, 14, 4).fill({ color: i < this.misses ? COL.red : 0x26374d });
+    }
+    // on-screen buttons: ◀ ▶ ● (mouse or touch), with keyboard hints
+    for (let i = 0; i < 3; i++) {
+      const lane = RHYTHM_LANE_COL[i];
+      const bx = RHYTHM_X[i] - RHYTHM_W / 2, by = RHYTHM_Y - RHYTHM_H / 2;
+      const expected = this.idx < this.beats.length && this.beats[this.idx] === i && this.gap <= 0;
+      const fl = this.btnFlash[i];
+      g.roundRect(bx, by, RHYTHM_W, RHYTHM_H, 12).fill({ color: fl > 0 ? lane : 0x101a2a, alpha: fl > 0 ? 0.22 + fl * 0.35 : 0.92 });
+      g.roundRect(bx, by, RHYTHM_W, RHYTHM_H, 12).stroke({ width: expected ? 3 : 1.8, color: lane, alpha: expected ? 0.95 : 0.35 + fl * 0.6 });
+      if (fl > 0) g.roundRect(bx - 3, by - 3, RHYTHM_W + 6, RHYTHM_H + 6, 14).stroke({ width: 3, color: lane, alpha: fl * 0.55 });
+      this.btnGlyphs[i].alpha = (expected || fl > 0) ? 1 : 0.72;
+      this.btnLabels[i].alpha = expected ? 0.95 : 0.7;
+      this.btnLabels[i].style.fill = hex(expected ? lane : COL.dim);
     }
     if (this.flash > 0) {
       g.circle(cx, cy, 34 + 12 * (1 - this.flash)).stroke({ width: 5, color: this.flashCol, alpha: this.flash * 0.6 });

@@ -819,7 +819,7 @@
         </ol>
         <h3>Techniques</h3>
         <div class="help-styles">${styleRows}</div>
-        <p class="help-foot">Coins buy rods (easier fights, better quality and luck) and permanent bait unlocks. Progress saves automatically. Press ESC to close menus. Song of the Catch uses ←/→ or A/D plus SPACE. Sound on/off is the ♪ button.</p>
+        <p class="help-foot">Everything is playable with mouse or touch alone — Song of the Catch has on-screen ◀ ▶ ● buttons, and the keyboard shortcuts (←/→ or A/D, SPACE) still work too. Coins buy rods (easier fights, better quality and luck) and permanent bait unlocks. Progress saves automatically. Press ESC to close menus. Sound on/off is the ♪ button.</p>
       </div>`;
   }
   function openHelp(lock) {
@@ -1065,6 +1065,7 @@
     if (mode === 'fight' && mini) { forwardPointer('up', p); }
     else if (mode === 'charge' && chargeByPointer) { chargeByPointer = false; doCast(); }
   });
+  canvasEl.addEventListener('contextmenu', (e) => e.preventDefault());
   window.addEventListener('pointercancel', () => {
     if (mode === 'fight' && mini) forwardPointer('up', mouse);
     else if (mode === 'charge' && chargeByPointer) { chargeByPointer = false; doCast(); }
@@ -1132,16 +1133,25 @@
      SCALE THE 1280x720 STAGE TO FIT THE WINDOW
      ------------------------------------------------------------ */
   function fitStage() {
-    const s = Math.min(window.innerWidth / W, window.innerHeight / H);
+    // Use the layout viewport (documentElement.clientWidth/Height) rather than
+    // window.innerWidth/Height: on mobile, a fixed-size stage can make innerWidth
+    // report an expanded layout viewport, which would throw off the fit.
+    const de = document.documentElement;
+    const vw = (de && de.clientWidth) || window.innerWidth;
+    const vh = (de && de.clientHeight) || window.innerHeight;
+    const s = Math.min(vw / W, vh / H);
     stageEl.style.transform = `translate(-50%, -50%) scale(${s})`;
   }
   window.addEventListener('resize', fitStage);
+  window.addEventListener('orientationchange', () => setTimeout(fitStage, 80));
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', fitStage);
 
   /* ------------------------------------------------------------
      BOOT
      ------------------------------------------------------------ */
   async function boot() {
     if (!canvasEl) return;
+    fitStage();
     await app.init({
       canvas: canvasEl,
       width: W, height: H,
