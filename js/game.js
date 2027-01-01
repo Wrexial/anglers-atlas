@@ -1000,7 +1000,10 @@
       const gx = 440, gy = 590, gw = 400;
       g.roundRect(gx, gy, gw, 14, 7).fill({ color: 0x0a1220, alpha: 0.82 });
       g.roundRect(gx, gy, Math.max(14, gw * clamp(power, 0.03, 1)), 14, 7).fill({ color: zCol, alpha: 0.95 });
-      for (let i = 1; i <= 2; i++) g.moveTo(gx + gw * i / 3, gy - 4).lineTo(gx + gw * i / 3, gy + 18).stroke({ width: 2, color: 0xf2f5f8, alpha: 0.42 });
+      // zone divider ticks are helpers for the first two maps only
+      if (realm.index <= 1) {
+        for (let i = 1; i <= 2; i++) g.moveTo(gx + gw * i / 3, gy - 4).lineTo(gx + gw * i / 3, gy + 18).stroke({ width: 2, color: 0xf2f5f8, alpha: 0.42 });
+      }
       g.roundRect(gx, gy, gw, 14, 7).stroke({ width: 1.5, color: 0x7fe8ff, alpha: 0.5 });
     }
 
