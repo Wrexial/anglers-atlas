@@ -17,41 +17,41 @@
   const STYLES = {
     tap:     { id: 'tap',     name: 'Snap Strike',    level: 1,  blurb: 'Click when the shrinking ring meets the core.' },
     mash:    { id: 'mash',    name: 'The Haul',       level: 1,  blurb: 'Mash to haul it in — stop when it thrashes, or the red line-strain bar fills and snaps.' },
-    bar:     { id: 'bar',     name: 'Starweave Bar',  level: 5,  blurb: 'Keep the fish inside your glowing zone.' },
-    aim:     { id: 'aim',     name: 'Harpoon Mark',   level: 7,  blurb: 'Aim and tap/click the darting fish for clean strikes. Three misses and it bolsters.' },
-    tension: { id: 'tension', name: 'Line Tension',   level: 9,  blurb: 'Hold to reel inside the green band. Snap and it is gone.' },
-    rhythm:  { id: 'rhythm',  name: 'Song of the Catch', level: 11, blurb: 'Tap the matching button (or press ← / → / SPACE) as the ring closes on the core.' },
-    duel:    { id: 'duel',    name: 'Legendary Duel', level: 12, blurb: 'Several trials in a row. Only for legends.' },
-    tug:     { id: 'tug',     name: 'Line Tug',       level: 14, blurb: 'Move left/right to keep the fish inside the centre zone as it pulls.' },
-    trace:   { id: 'trace',   name: 'Current Trace',  level: 17, blurb: 'Ride the glowing bead along the living current.' }
+    bar:     { id: 'bar',     name: 'Starweave Bar',  level: 7,  blurb: 'Keep the fish inside your glowing zone.' },
+    aim:     { id: 'aim',     name: 'Harpoon Mark',   level: 9,  blurb: 'Aim and tap/click the darting fish for clean strikes. Three misses and it bolsters.' },
+    tension: { id: 'tension', name: 'Line Tension',   level: 11,  blurb: 'Hold to reel inside the green band. Snap and it is gone.' },
+    rhythm:  { id: 'rhythm',  name: 'Song of the Catch', level: 13, blurb: 'Tap the matching button (or press ← / → / SPACE) as the ring closes on the core.' },
+    duel:    { id: 'duel',    name: 'Legendary Duel', level: 14, blurb: 'Several trials in a row. Only for legends.' },
+    tug:     { id: 'tug',     name: 'Line Tug',       level: 16, blurb: 'Move left/right to keep the fish inside the centre zone as it pulls.' },
+    trace:   { id: 'trace',   name: 'Current Trace',  level: 19, blurb: 'Ride the glowing bead along the living current.' }
   };
 
   const RODS = [
     { id: 'bamboo',    name: 'Bamboo Rod',    cost: 0,    level: 1,  ease: 0,    quality: 0,    luck: 0,    desc: 'A stick, some string, and stubborn hope.' },
     { id: 'fiber',     name: 'Fiberglass Rod', cost: 180,  level: 1,  ease: 0.25, quality: 0.15, luck: 0.15, desc: 'Forgiving bend. Good for learning the rhythm of a fight.' },
-    { id: 'runewood',  name: 'Runewood Rod',  cost: 750,  level: 16, ease: 0.5,  quality: 0.3,  luck: 0.35, desc: 'Carved with patient runes that calm a thrashing line.' },
-    { id: 'abyssal',   name: 'Abyssal Rod',   cost: 2400, level: 26, ease: 0.8,  quality: 0.45, luck: 0.6,  desc: 'Pressure-forged in the deep. Bends without breaking.' },
-    { id: 'celestial', name: 'Celestial Rod', cost: 7500, level: 34, ease: 1.1,  quality: 0.6,  luck: 1.0,  desc: 'Strung with starlight. Fish seem to want to be caught by it.' },
-    { id: 'aeon',      name: 'Aeon Rod',      cost: 16000, level: 38, ease: 1.35, quality: 0.75, luck: 1.25, desc: 'Woven from moments that never happened. The fish practically jump on deck.' },
-    { id: 'dreamweaver', name: 'Dreamweaver Rod', cost: 32000, level: 40, ease: 1.55, quality: 0.9, luck: 1.5, desc: 'Braided from patience and possibility. The line knows where the fish will be before you do.' }
+    { id: 'runewood',  name: 'Runewood Rod',  cost: 750,  level: 18, ease: 0.5,  quality: 0.3,  luck: 0.35, desc: 'Carved with patient runes that calm a thrashing line.' },
+    { id: 'abyssal',   name: 'Abyssal Rod',   cost: 2400, level: 28, ease: 0.8,  quality: 0.45, luck: 0.6,  desc: 'Pressure-forged in the deep. Bends without breaking.' },
+    { id: 'celestial', name: 'Celestial Rod', cost: 7500, level: 36, ease: 1.1,  quality: 0.6,  luck: 1.0,  desc: 'Strung with starlight. Fish seem to want to be caught by it.' },
+    { id: 'aeon',      name: 'Aeon Rod',      cost: 16000, level: 40, ease: 1.35, quality: 0.75, luck: 1.25, desc: 'Woven from moments that never happened. The fish practically jump on deck.' },
+    { id: 'dreamweaver', name: 'Dreamweaver Rod', cost: 32000, level: 42, ease: 1.55, quality: 0.9, luck: 1.5, desc: 'Braided from patience and possibility. The line knows where the fish will be before you do.' }
   ];
 
   const BAITS = [
     { id: 'worm',   name: 'Earthworm',   cost: 0,    level: 1,  color: '#c98a5a', desc: 'Wriggly, reliable, beloved by pond fish. Home of the millpond.' },
     { id: 'grub',   name: 'Red Grub',    cost: 60,   level: 1,  color: '#e0605a', desc: 'Fat and juicy. Predators and pond lunkers love it.' },
-    { id: 'shrimp', name: 'Reef Shrimp', cost: 180,  level: 1,  color: '#ff9e7a', desc: 'The coral shallows cannot resist a fresh shrimp.' },
-    { id: 'mud',    name: 'Mire Leech',  cost: 90,   level: 6,  color: '#9a7a52', desc: 'A wriggling leech from the marsh mud. Brackwater fish cannot say no.' },
-    { id: 'glow',   name: 'Glowbug',     cost: 420,  level: 2,  color: '#7ff0d0', desc: 'Bioluminescent. Draws out deep, strange things everywhere.' },
-    { id: 'ember',  name: 'Cinderfly',   cost: 800,  level: 13, color: '#ff9a3c', desc: 'Hatches in lava vents. Smells faintly of sulfur.' },
-    { id: 'spore',  name: 'Glowcap Spore', cost: 1000, level: 20, color: '#c8ff8a', desc: 'Luminous puffball dust. Lights up the cavern lake.' },
-    { id: 'frost',  name: 'Frostmite',   cost: 1200, level: 22, color: '#a8e8ff', desc: 'A snowflake with legs. Chills the water around it.' },
-    { id: 'petal',  name: 'Moonpetal',   cost: 1700, level: 24, color: '#ffc8f0', desc: 'Petal of a flower that only blooms in the Whisperwood fen.' },
-    { id: 'storm',  name: 'Stormmoth',   cost: 2300, level: 28, color: '#ffe37a', desc: 'Pollen crackles with static between the clouds.' },
-    { id: 'oil',    name: 'Oil Beetle',  cost: 2800, level: 32, color: '#ffb347', desc: 'Crunchy, greasy, and irresistible to anything with gears in its blood.' },
-    { id: 'soul',   name: 'Soul Mote',   cost: 3200, level: 36, color: '#8ef0ff', desc: 'A memory of warmth. The dead river accepts it.' },
-    { id: 'star',   name: 'Star-Crumb',  cost: 4500, level: 37, color: '#ffe066', desc: 'A crumb from a collapsing star. Things from beyond come for it.' },
-    { id: 'dream',  name: 'Dreamsilk',   cost: 6200, level: 39, color: '#b9a8ff', desc: 'Spun from a sleeper\'s last thought.' },
-    { id: 'spirit', name: 'Spirit Bait', cost: 5000, level: 12, color: '#ffd700', desc: 'Rare and radiant. Calls out to the mythic fish of every world.' }
+    { id: 'shrimp', name: 'Reef Shrimp', cost: 180,  level: 3,  color: '#ff9e7a', desc: 'The coral shallows cannot resist a fresh shrimp.' },
+    { id: 'mud',    name: 'Mire Leech',  cost: 90,   level: 8,  color: '#9a7a52', desc: 'A wriggling leech from the marsh mud. Brackwater fish cannot say no.' },
+    { id: 'glow',   name: 'Glowbug',     cost: 420,  level: 4,  color: '#7ff0d0', desc: 'Bioluminescent. Draws out deep, strange things everywhere.' },
+    { id: 'ember',  name: 'Cinderfly',   cost: 800,  level: 15, color: '#ff9a3c', desc: 'Hatches in lava vents. Smells faintly of sulfur.' },
+    { id: 'spore',  name: 'Glowcap Spore', cost: 1000, level: 22, color: '#c8ff8a', desc: 'Luminous puffball dust. Lights up the cavern lake.' },
+    { id: 'frost',  name: 'Frostmite',   cost: 1200, level: 24, color: '#a8e8ff', desc: 'A snowflake with legs. Chills the water around it.' },
+    { id: 'petal',  name: 'Moonpetal',   cost: 1700, level: 26, color: '#ffc8f0', desc: 'Petal of a flower that only blooms in the Whisperwood fen.' },
+    { id: 'storm',  name: 'Stormmoth',   cost: 2300, level: 30, color: '#ffe37a', desc: 'Pollen crackles with static between the clouds.' },
+    { id: 'oil',    name: 'Oil Beetle',  cost: 2800, level: 34, color: '#ffb347', desc: 'Crunchy, greasy, and irresistible to anything with gears in its blood.' },
+    { id: 'soul',   name: 'Soul Mote',   cost: 3200, level: 38, color: '#8ef0ff', desc: 'A memory of warmth. The dead river accepts it.' },
+    { id: 'star',   name: 'Star-Crumb',  cost: 4500, level: 39, color: '#ffe066', desc: 'A crumb from a collapsing star. Things from beyond come for it.' },
+    { id: 'dream',  name: 'Dreamsilk',   cost: 6200, level: 41, color: '#b9a8ff', desc: 'Spun from a sleeper\'s last thought.' },
+    { id: 'spirit', name: 'Spirit Bait', cost: 5000, level: 14, color: '#ffd700', desc: 'Rare and radiant. Calls out to the mythic fish of every world.' }
   ];
 
   const REALMS = [
@@ -64,7 +64,7 @@
       weather: { type: 'drift', area: 'all', colors: ['#ffe9a8', '#d6ffb0', '#ffe0c8'], count: 26 }
     },
     {
-      id: 'coralwake', name: 'Coralwake Shallows', tag: 'Sunlit Reef', level: 1, motif: 'coral',
+      id: 'coralwake', name: 'Coralwake Shallows', tag: 'Sunlit Reef', level: 3, motif: 'coral',
       baits: ['shrimp', 'glow'],
       desc: 'Warm turquoise water over a reef that hums with life. Something bright is always moving.',
       lore: "The reef was never meant to be this loud. Parrotfish crackle through the coral like a market at noon, and somewhere below, the coral itself has begun to grow in the shape of something sleeping. The locals do not fish the far edge after dusk.",
@@ -72,7 +72,7 @@
       weather: { type: 'rise', area: 'water', colors: ['#d6fbff', '#ffd0f0', '#ffffff'], count: 30 }
     },
     {
-      id: 'brackwater', name: 'Brackwater Marsh', tag: 'Tidal Estuary', level: 6, motif: 'marsh',
+      id: 'brackwater', name: 'Brackwater Marsh', tag: 'Tidal Estuary', level: 8, motif: 'marsh',
       baits: ['mud', 'glow'],
       desc: 'Where the river meets the sea in a tangle of roots and mist. Things here breathe mud and patience.',
       lore: "Twice a day the tide pushes the sea into the marsh and pulls the marsh back out to sea, and nobody agrees on which direction is home. Willow-light hangs over the channels where the water forgets to move. Patient anglers leave a little bait on the bank for whatever is doing the luring.",
@@ -80,7 +80,7 @@
       weather: { type: 'drift', area: 'all', colors: ['#e0f2a8', '#c8ffd4', '#fff6d8'], count: 28 }
     },
     {
-      id: 'emberfall', name: 'Emberfall Caldera', tag: 'Volcanic Rift', level: 13, motif: 'volcano',
+      id: 'emberfall', name: 'Emberfall Caldera', tag: 'Volcanic Rift', level: 15, motif: 'volcano',
       baits: ['ember', 'grub'],
       desc: 'A caldera lake lit from below by slow fire. The water is warm enough to breathe.',
       lore: "The caldera lake is fed by a vent that has never once gone cold. Fish here are born in ash and tempered in mineral water, and their scales hold heat long after they leave the water. The old surveyors measured the lake's depth twice and got two different answers; the second team did not come back up.",
@@ -88,7 +88,7 @@
       weather: { type: 'rise', area: 'all', colors: ['#ffb347', '#ff5a2a', '#ffe9a8'], count: 40 }
     },
     {
-      id: 'mycelium', name: 'Mycelium Deeps', tag: 'Fungal Cavern', level: 20, motif: 'cave',
+      id: 'mycelium', name: 'Mycelium Deeps', tag: 'Fungal Cavern', level: 22, motif: 'cave',
       baits: ['spore', 'glow'],
       desc: 'A cavern lake lit by a forest of glowing mushrooms. Every drip echoes twice.',
       lore: "No map of the caverns agrees with another, because the caves are still growing. The lakes are lit by fungi that bloom when they hear footsteps, and the water is so clear you can read by it. Something at the bottom has been organising the spores into patterns; the patterns spell words if you float long enough.",
@@ -96,7 +96,7 @@
       weather: { type: 'drift', area: 'all', colors: ['#8affd0', '#c88aff', '#ffe9a8'], count: 36 }
     },
     {
-      id: 'hoarfrost', name: 'Hoarfrost Reach', tag: 'Glacial Fjord', level: 22, motif: 'ice',
+      id: 'hoarfrost', name: 'Hoarfrost Reach', tag: 'Glacial Fjord', level: 24, motif: 'ice',
       baits: ['frost', 'glow'],
       desc: 'A fjord of blue glass beneath dancing auroras. Sound travels strangely far here.',
       lore: "The glacier calved a fjord so deep its bottom has never seen summer. Sound carries strangely across the blue water — a dropped hook can be heard stirring silt two hundred metres down. The old whalers said the aurora was the ice remembering the sky, and that the fish came up to listen.",
@@ -104,7 +104,7 @@
       weather: { type: 'fall', area: 'all', colors: ['#ffffff', '#bff6ff', '#d9e8ff'], count: 46 }
     },
     {
-      id: 'whisperwood', name: 'Whisperwood Fen', tag: 'Enchanted Wetland', level: 24, motif: 'fey',
+      id: 'whisperwood', name: 'Whisperwood Fen', tag: 'Enchanted Wetland', level: 26, motif: 'fey',
       baits: ['petal', 'glow'],
       desc: 'A fen where the trees lean in to listen. Fireflies spell things when nobody is watching.',
       lore: "The fen is older than the language used to name it, and it listens. Reeds lean toward anyone who speaks a secret, and the fireflies rearrange themselves into constellations that are almost familiar. Do not follow a lantern that blinks twice; it is not a lantern.",
@@ -112,7 +112,7 @@
       weather: { type: 'drift', area: 'all', colors: ['#d6ffb0', '#ffd6f5', '#8effd0'], count: 34 }
     },
     {
-      id: 'skyward', name: 'Skyward Reach', tag: 'Sea of Clouds', level: 28, motif: 'sky',
+      id: 'skyward', name: 'Skyward Reach', tag: 'Sea of Clouds', level: 30, motif: 'sky',
       baits: ['storm', 'glow'],
       desc: 'Above the last mountain lies a sea made of clouds. It has tides. And teeth.',
       lore: "Above the last mountain the clouds thicken into something with tides, and an old order of navigators charted islands that drift from season to season. The water there is cloud-melt, and the fish that live in it have learned to prefer the view. Every generation a storm gets lost in the Reach and comes out the other side with a new name.",
@@ -120,7 +120,7 @@
       weather: { type: 'drift', area: 'all', colors: ['#ffffff', '#ffe9a8', '#bfe8ff'], count: 22 }
     },
     {
-      id: 'foundry', name: 'Clockwork Foundry', tag: 'Flooded Machine-Works', level: 32, motif: 'clockwork',
+      id: 'foundry', name: 'Clockwork Foundry', tag: 'Flooded Machine-Works', level: 34, motif: 'clockwork',
       baits: ['oil', 'glow'],
       desc: 'A brass foundry built over a flooded machine-works. The water tastes of iron and lightning.',
       lore: "The foundry was built to drain the valley, then to power it, then — after the flood — to keep its own machines dry. Now the waterline sits at the third-floor windows and the gears turn beneath the surface in a rhythm the locals set their clocks by. Somewhere in the flooded works the original Prime Mover still ticks, and the fish have grown used to the sound.",
@@ -128,7 +128,7 @@
       weather: { type: 'rise', area: 'all', colors: ['#ffb347', '#ffd166', '#8af0ff'], count: 36 }
     },
     {
-      id: 'styx', name: 'The Styx', tag: 'Mythic Underworld', level: 36, motif: 'underworld',
+      id: 'styx', name: 'The Styx', tag: 'Mythic Underworld', level: 38, motif: 'underworld',
       baits: ['soul', 'glow'],
       desc: 'The river beneath the world. It runs slow, and it remembers. Cold light on black water.',
       lore: "The river beneath the world runs slow and cold and remembers everything that has ever been dropped into it. There is no current to speak of, only intent. Those who fish here long enough begin to recognise familiar shapes moving in the dark — and learn that a catch is only a loan.",
@@ -136,7 +136,7 @@
       weather: { type: 'rise', area: 'all', colors: ['#8ef0ff', '#b6a8ff', '#d9f6ff'], count: 30 }
     },
     {
-      id: 'astral', name: 'Astral Expanse', tag: 'The Outer Dark', level: 37, motif: 'space',
+      id: 'astral', name: 'Astral Expanse', tag: 'The Outer Dark', level: 39, motif: 'space',
       baits: ['star', 'glow'],
       desc: 'Open space, if space had a waterline. Nebulae drift like weather fronts. Something huge is dreaming in the dark.',
       lore: "Beyond the last air there is a sea the old astronomers argued about for centuries before one of them accidentally hooked a constellation. Star-light water drifts between the wrecks of dead planets, and the things that swim in it are older than the light they reflect. The constellations move, here. Some of them bite.",
@@ -144,7 +144,7 @@
       weather: { type: 'drift', area: 'all', colors: ['#ffffff', '#ffe066', '#b6a8ff', '#ff9ae6'], count: 50 }
     },
     {
-      id: 'dreamlock', name: 'The Dreamlock', tag: 'Beyond Waking', level: 39, motif: 'dream',
+      id: 'dreamlock', name: 'The Dreamlock', tag: 'Beyond Waking', level: 41, motif: 'dream',
       baits: ['dream', 'soul'],
       desc: 'The last water. It reflects a sky that has not happened yet. The fish here know your name.',
       lore: "The last water is not on any map because it is not in any place. It reflects a sky that has not happened yet, and the fish in it remember being caught before they are landed. Anglers who reach the Dreamlock report the same thing: the water knows your name, and it has been waiting to be asked.",

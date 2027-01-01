@@ -94,6 +94,7 @@
     if (typeof merged.tutorial !== 'number' || !isFinite(merged.tutorial) || merged.tutorial < 0) merged.tutorial = Object.keys(merged.comp || {}).length ? 99 : 0;
     if (typeof merged.rod !== 'number' || merged.rod < 0 || merged.rod >= RODS.length) merged.rod = 0;
     if (!REALM_BY_ID[merged.realm]) merged.realm = 'millpond';
+    if (!REALM_BY_ID[merged.realm] || merged.level < REALM_BY_ID[merged.realm].level) merged.realm = 'millpond';
     if (!merged.baits.includes(merged.bait)) merged.bait = merged.baits[0];
     for (const k of ['volMaster', 'volMusic', 'volSfx']) {
       const v = Number(merged.settings[k]);
@@ -133,32 +134,34 @@
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
 
-  /* Progressive unlocks: one meaningful unlock per level (Lv 2–40), shared
+  /* Progressive unlocks: one meaningful unlock per level (Lv 2–42), shared
      between systems, realms, minigame styles and rods. Alias IDs let small
      related UI pieces ride along with a parent unlock (postcards/log with the
      Creel, hotspots with Lure, etc.). `show:false` defs only gate journal tabs. */
+  const MAX_LEVEL = 42;
   const UNLOCK_ALIAS = { postcards: 'creel', hotspots: 'lure' };
   const UNLOCK_DEFS = [
-    { id: 'journal', level: 2, name: 'Angler\'s Journal + daily goals' },
-    { id: 'achievements', level: 12, name: 'Achievements tab', show: false },
-    { id: 'lure', level: 3, name: 'Lure twitching, fish shadows & feeding rings' },
-    { id: 'creel', level: 4, name: 'Creel, Keep/Release & Postcards' },
-    { id: 'log', level: 4, name: 'Fishing Log tab', show: false },
-    { id: 'env', level: 8, name: 'Time & weather info' },
-    { id: 'spots', level: 10, name: 'Fishing Spots' },
-    { id: 'realmsTab', level: 10, name: 'Journal Realms tab', show: false },
-    { id: 'orders', level: 15, name: 'Inn Orders' },
-    { id: 'seasons', level: 18, name: 'Seasons & festival tides' },
-    { id: 'tank', level: 19, name: 'Fish Tank' },
-    { id: 'upgrades', level: 21, name: 'Rod Upgrades' },
-    { id: 'techniques', level: 23, name: 'Rod Techniques' },
-    { id: 'craft', level: 25, name: 'Bait Crafting' },
-    { id: 'cooking', level: 27, name: 'Cook Dishes' },
-    { id: 'derby', level: 29, name: 'Daily Fishing Derby' },
-    { id: 'traps', level: 30, name: 'Crab Pots' },
-    { id: 'nursery', level: 31, name: 'Tank nursery roe' },
-    { id: 'trawl', level: 33, name: 'Trawl schools on deep casts' },
-    { id: 'rumor', level: 35, name: 'Rumor Board' }
+    { id: 'atlas', level: 2, name: 'World Atlas' },
+    { id: 'journal', level: 4, name: 'Angler\'s Journal + daily goals' },
+    { id: 'achievements', level: 14, name: 'Achievements tab', show: false },
+    { id: 'lure', level: 5, name: 'Lure twitching, fish shadows & feeding rings' },
+    { id: 'creel', level: 6, name: 'Creel, Keep/Release & Postcards' },
+    { id: 'log', level: 6, name: 'Fishing Log tab', show: false },
+    { id: 'env', level: 10, name: 'Time & weather info' },
+    { id: 'spots', level: 12, name: 'Fishing Spots' },
+    { id: 'realmsTab', level: 12, name: 'Journal Realms tab', show: false },
+    { id: 'orders', level: 17, name: 'Inn Orders' },
+    { id: 'seasons', level: 20, name: 'Seasons & festival tides' },
+    { id: 'tank', level: 21, name: 'Fish Tank' },
+    { id: 'upgrades', level: 23, name: 'Rod Upgrades' },
+    { id: 'techniques', level: 25, name: 'Rod Techniques' },
+    { id: 'craft', level: 27, name: 'Bait Crafting' },
+    { id: 'cooking', level: 29, name: 'Cook Dishes' },
+    { id: 'derby', level: 31, name: 'Daily Fishing Derby' },
+    { id: 'traps', level: 32, name: 'Crab Pots' },
+    { id: 'nursery', level: 33, name: 'Tank nursery roe' },
+    { id: 'trawl', level: 35, name: 'Trawl schools on deep casts' },
+    { id: 'rumor', level: 37, name: 'Rumor Board' }
   ];
   const UNLOCK_BY_ID = {};
   UNLOCK_DEFS.forEach(u => { UNLOCK_BY_ID[u.id] = u; });
@@ -1516,7 +1519,7 @@
   function addXp(amount) {
     const fromLv = state.level;
     state.xp += amount;
-    while (state.level < 40 && state.xp >= xpNeed(state.level)) {
+    while (state.level < MAX_LEVEL && state.xp >= xpNeed(state.level)) {
       state.xp -= xpNeed(state.level);
       state.level++;
     }
@@ -1936,6 +1939,7 @@
      ATLAS
      ------------------------------------------------------------ */
   function openAtlas() {
+    if (!unlocked('atlas')) { toast('The World Atlas unlocks at Lv 2.', 'warn'); return; }
     if (!atlasSelected || !REALM_BY_ID[atlasSelected]) atlasSelected = state.realm;
     renderAtlas(true);
   }
@@ -2396,7 +2400,7 @@
   function ensureOrders(force) {
     if (!unlocked('orders')) { state.orders = []; return; }
     const today = todayKey();
-    const orderCount = state.level >= 6 ? 2 : 1;
+    const orderCount = state.level >= 20 ? 2 : 1;
     if (!force && state.ordersDate === today && Array.isArray(state.orders) && state.orders.length >= orderCount) return;
     state.ordersDate = today;
     const rnd = Art.mulberry32(Art.hashStr('orders-' + today));
