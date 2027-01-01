@@ -512,7 +512,11 @@
     return Math.max(realm.level + TIERS[sp.tier].offset, STYLES[sp.style].level);
   }
 
+  // Early levels (1–4) are deliberately slower so systems unlock over more
+  // catches; Lv 8+ keeps the original gentle late-game curve untouched.
+  const XP_EARLY = { 1: 140, 2: 200, 3: 270, 4: 350, 5: 360, 6: 370, 7: 380 };
   function xpNeed(level) {
+    if (XP_EARLY[level]) return XP_EARLY[level];
     return Math.floor(65 + 16 * Math.pow(level, 1.45));
   }
 

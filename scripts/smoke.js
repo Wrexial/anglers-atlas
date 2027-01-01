@@ -66,6 +66,10 @@ const CHROME_CANDIDATES = [
     return {
       level: window.AA.state.level,
       xpNeed1: window.GAME_DATA.xpNeed(1),
+      xpNeed2: window.GAME_DATA.xpNeed(2),
+      xpNeed3: window.GAME_DATA.xpNeed(3),
+      xpNeed4: window.GAME_DATA.xpNeed(4),
+      xpNeed8: window.GAME_DATA.xpNeed(8),
       journalHidden: hidden('.topbtns [data-modal="journal"]'),
       tankHidden: hidden('.topbtns [data-modal="tank"]'),
       envHidden: hidden('#envChip'),
@@ -84,7 +88,9 @@ const CHROME_CANDIDATES = [
   }));
   await page.evaluate(() => window.AA.closeModal());
   await new Promise(r => setTimeout(r, 150));
-  if (!(pacingEarly.level === 1 && pacingEarly.xpNeed1 === 81 && pacingEarly.journalHidden && pacingEarly.tankHidden &&
+  if (!(pacingEarly.level === 1 && pacingEarly.xpNeed1 === 140 && pacingEarly.xpNeed2 === 200 &&
+    pacingEarly.xpNeed3 === 270 && pacingEarly.xpNeed4 === 350 && pacingEarly.xpNeed8 === 391 &&
+    pacingEarly.journalHidden && pacingEarly.tankHidden &&
     pacingEarly.envHidden && !pacingEarly.spotChip && !pacingEarly.creelChip &&
     shopEarly.cols === 2 && shopEarly.mods === 0 && shopEarly.craft === 0 && shopEarly.cook === 0 && shopEarly.skills === 0)) {
     throw new Error('EARLY PACING FAILED: ' + JSON.stringify({ pacingEarly, shopEarly }));
@@ -281,9 +287,38 @@ const CHROME_CANDIDATES = [
     sheet: document.getElementById('sheet').innerText.slice(0, 120).replace(/\n/g, ' | '),
     catches: window.AA.state.stats.catches, comp: Object.keys(window.AA.state.comp).length,
     coins: window.AA.state.coins, xp: window.AA.state.xp, level: window.AA.state.level,
-    postcardBtn: !!document.getElementById('resultPostcard'), tank: window.AA.tank
+    postcardBtn: !!document.getElementById('resultPostcard'),
+    keepBtn: !!document.getElementById('resultKeep'), releaseBtn: !!document.getElementById('resultRelease'),
+    tank: window.AA.tank
   }));
+  if (!(res.level === 1 && !res.postcardBtn && !res.keepBtn && !res.releaseBtn)) {
+    throw new Error('FIRST CATCH PACING FAILED (Lv 1 result should stay simple): ' + JSON.stringify(res));
+  }
   console.log('FLOW:', JSON.stringify({ afterCast: m1, afterSkip: m2, bite: m3, fight: m4, res }));
+  await page.screenshot({ path: shot('result-lv1.png') });
+  await page.evaluate(() => window.AA.closeModal());
+  await new Promise(r => setTimeout(r, 300));
+
+  // Second catch: a new species should reach Lv 2 and reveal the next layer (Keep/Release + Postcard).
+  const secondId = await page.evaluate(() => {
+    const st = window.AA.state;
+    const sp = window.GAME_DATA.SPECIES_BY_REALM.millpond.find(s => !st.comp[s.id] && s.tier <= 2) || window.GAME_DATA.SPECIES_BY_REALM.millpond[0];
+    return sp.id;
+  });
+  await page.evaluate(id => window.AA.debugFight(id), secondId);
+  await new Promise(r => setTimeout(r, 150));
+  await page.evaluate(() => window.AA.winFight());
+  await until(() => window.AA.mode === 'result', 3000);
+  const res2 = await page.evaluate(() => ({
+    level: window.AA.state.level,
+    postcardBtn: !!document.getElementById('resultPostcard'),
+    keepBtn: !!document.getElementById('resultKeep'), releaseBtn: !!document.getElementById('resultRelease'),
+    journalVisible: !document.querySelector('.topbtns [data-modal="journal"]').classList.contains('unlock-hidden')
+  }));
+  if (!(res2.level === 2 && res2.postcardBtn && res2.keepBtn && res2.releaseBtn && res2.journalVisible)) {
+    throw new Error('LV2 UNLOCK PACING FAILED: ' + JSON.stringify(res2));
+  }
+  await new Promise(r => setTimeout(r, 180));
   await page.screenshot({ path: shot('15-result.png') });
   const postcardRes = await page.evaluate(() => {
     const btn = document.getElementById('resultPostcard');
@@ -701,7 +736,7 @@ const CHROME_CANDIDATES = [
 
   // Tank nursery roe: day wrap breeds roe, collect converts to coins
   await page.evaluate(() => { window.AA.state.tank = ['minnow']; window.AA.state.tankRoe = 0; window.AA.state.dayT = 0.9999; });
-  await new Promise(r => setTimeout(r, 320));
+  await new Promise(r => setTimeout(r, 500));
   const roeGain = await page.evaluate(() => window.AA.state.tankRoe);
   const coinsBeforeRoe = await page.evaluate(() => window.AA.state.coins);
   await page.evaluate(() => window.AA.openModal('tank'));

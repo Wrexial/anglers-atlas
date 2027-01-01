@@ -174,7 +174,7 @@
   /* ------------------------------------------------------------
      ENVIRONMENT, SPOTS, MODS, QUESTS, ACHIEVEMENTS DATA
      ------------------------------------------------------------ */
-  const DAY_LEN = 180; // seconds for a full dawn→day→dusk→night cycle
+  const DAY_LEN = 600; // seconds for a full dawn→day→dusk→night cycle (10 minutes)
   const TOD_PHASES = [
     { id: 'dawn', name: 'Dawn', icon: '◒', max: 0.18, tint: '#ffb98a', tintA: 0.10, biteMod: 1.08, desc: 'Soft pink light — early risers are feeding.' },
     { id: 'day', name: 'Day', icon: '☀', max: 0.48, tint: '#ffffff', tintA: 0, biteMod: 1.0, desc: 'Clear daylight — steady, reliable fishing.' },
