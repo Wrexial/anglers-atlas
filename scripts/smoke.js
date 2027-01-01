@@ -52,11 +52,43 @@ const CHROME_CANDIDATES = [
     canvas: (() => { const c = document.getElementById('game'); const r = c.getBoundingClientRect(); return { w: c.width, h: c.height, cssW: r.width, cssH: r.height }; })()
   }));
   console.log('BOOT:', JSON.stringify(status));
+  const introInfo = await page.evaluate(() => ({ sheet: document.getElementById('sheet').className, text: document.getElementById('sheet').innerText.slice(0, 80) }));
+  if (!/sheet-welcome/.test(introInfo.sheet)) throw new Error('WELCOME INTRO FAILED: ' + JSON.stringify(introInfo));
 
   // close intro modal
   await page.evaluate(() => { if (window.AA) window.AA.closeModal(); });
   await new Promise(r => setTimeout(r, 600));
   await page.screenshot({ path: shot('01-idle.png') });
+
+  // --- early-game pacing: Lv 1 shows only the core fishing UI ---
+  const pacingEarly = await page.evaluate(() => {
+    const hidden = sel => { const el = document.querySelector(sel); return !el || el.classList.contains('unlock-hidden'); };
+    return {
+      level: window.AA.state.level,
+      xpNeed1: window.GAME_DATA.xpNeed(1),
+      journalHidden: hidden('.topbtns [data-modal="journal"]'),
+      tankHidden: hidden('.topbtns [data-modal="tank"]'),
+      envHidden: hidden('#envChip'),
+      spotChip: !!document.getElementById('spotChip'),
+      creelChip: !!document.querySelector('.creel-chip')
+    };
+  });
+  await page.evaluate(() => window.AA.openModal('shop'));
+  await new Promise(r => setTimeout(r, 350));
+  const shopEarly = await page.evaluate(() => ({
+    cols: document.querySelectorAll('.shop-col').length,
+    mods: document.querySelectorAll('[data-buy-mod]').length,
+    craft: document.querySelectorAll('[data-craft]').length,
+    cook: document.querySelectorAll('[data-cook]').length,
+    skills: document.querySelectorAll('[data-style-skill]').length
+  }));
+  await page.evaluate(() => window.AA.closeModal());
+  await new Promise(r => setTimeout(r, 150));
+  if (!(pacingEarly.level === 1 && pacingEarly.xpNeed1 === 81 && pacingEarly.journalHidden && pacingEarly.tankHidden &&
+    pacingEarly.envHidden && !pacingEarly.spotChip && !pacingEarly.creelChip &&
+    shopEarly.cols === 2 && shopEarly.mods === 0 && shopEarly.craft === 0 && shopEarly.cook === 0 && shopEarly.skills === 0)) {
+    throw new Error('EARLY PACING FAILED: ' + JSON.stringify({ pacingEarly, shopEarly }));
+  }
 
   // top-bar buttons must keep identical sizes when the sound toggle changes its glyph
   const topOn = await page.evaluate(() => Array.from(document.querySelectorAll('.topbtns button')).map(b => { const r = b.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); }));
@@ -319,6 +351,24 @@ const CHROME_CANDIDATES = [
   await page.evaluate(() => window.AA.closeModal());
   await new Promise(r => setTimeout(r, 500));
   console.log('DOUBLE-BITE:', JSON.stringify({ atPrompt: d1, afterFirstClick: d2, afterSecondClick: d3 }));
+
+  // Unlock the full system set for the feature regression sweep (Lv 12).
+  const pacingMid = await page.evaluate(() => {
+    window.AA.forceLevel(12);
+    const hidden = sel => { const el = document.querySelector(sel); return !el || el.classList.contains('unlock-hidden'); };
+    return {
+      level: window.AA.state.level,
+      journalVisible: !hidden('.topbtns [data-modal="journal"]'),
+      tankVisible: !hidden('.topbtns [data-modal="tank"]'),
+      envVisible: !hidden('#envChip'),
+      spotChip: !!document.getElementById('spotChip'),
+      creelChip: !!document.querySelector('.creel-chip')
+    };
+  });
+  if (!(pacingMid.level === 12 && pacingMid.journalVisible && pacingMid.tankVisible && pacingMid.envVisible && pacingMid.spotChip && pacingMid.creelChip)) {
+    throw new Error('MID PACING FAILED: ' + JSON.stringify(pacingMid));
+  }
+  console.log('PACING:', JSON.stringify({ early: pacingEarly, shop: shopEarly, mid: pacingMid }));
 
   // --- modals (screenshots + errors) ---
   await page.evaluate(() => window.AA.addCoins(5000));

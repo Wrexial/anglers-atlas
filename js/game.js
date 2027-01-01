@@ -133,6 +133,44 @@
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
 
+  /* Progressive unlocks: introduce systems a few at a time instead of dumping
+     everything at Lv 1. `unlocked(id)` is checked by UI, hint text and effects. */
+  const UNLOCK_DEFS = [
+    { id: 'env', level: 2, name: 'Time & weather info' },
+    { id: 'journal', level: 2, name: 'Angler\'s Journal + daily goals' },
+    { id: 'creel', level: 2, name: 'Creel + Keep / Release' },
+    { id: 'lure', level: 2, name: 'Lure twitching + fish shadows' },
+    { id: 'postcards', level: 2, name: 'Catch Postcards' },
+    { id: 'spots', level: 3, name: 'Fishing Spots' },
+    { id: 'orders', level: 3, name: 'Inn Orders' },
+    { id: 'seasons', level: 3, name: 'Seasons & festival tides' },
+    { id: 'craft', level: 3, name: 'Bait Crafting' },
+    { id: 'achievements', level: 3, name: 'Achievements tab' },
+    { id: 'realmsTab', level: 3, name: 'Journal: Realms' },
+    { id: 'tank', level: 4, name: 'Fish Tank' },
+    { id: 'upgrades', level: 4, name: 'Rod Upgrades' },
+    { id: 'techniques', level: 4, name: 'Rod Techniques' },
+    { id: 'log', level: 4, name: 'Fishing Log' },
+    { id: 'derby', level: 5, name: 'Daily Fishing Derby' },
+    { id: 'cooking', level: 5, name: 'Cook Dishes' },
+    { id: 'traps', level: 6, name: 'Crab Pots' },
+    { id: 'trawl', level: 6, name: 'Trawl schools on deep casts' },
+    { id: 'nursery', level: 7, name: 'Tank nursery roe' },
+    { id: 'rumor', level: 8, name: 'Rumor Board' }
+  ];
+  const UNLOCK_BY_ID = {};
+  UNLOCK_DEFS.forEach(u => { UNLOCK_BY_ID[u.id] = u; });
+  function unlocked(id) {
+    const u = UNLOCK_BY_ID[id];
+    return !u || state.level >= u.level;
+  }
+  function applyUnlocks() {
+    document.querySelectorAll('[data-unlock]').forEach(el => {
+      const id = el.dataset.unlock;
+      el.classList.toggle('unlock-hidden', !unlocked(id));
+    });
+  }
+
   /* ------------------------------------------------------------
      ENVIRONMENT, SPOTS, MODS, QUESTS, ACHIEVEMENTS DATA
      ------------------------------------------------------------ */
@@ -248,7 +286,7 @@
     }
   }
   function cycleSpot() {
-    if (transition || modalOpen) return;
+    if (!unlocked('spots') || transition || modalOpen) return;
     if (mode !== 'idle' && mode !== 'after') { toast('Finish this cast before moving spots.', 'warn'); return; }
     const spots = realmSpots();
     const cur = clamp(state.spots[realm.id] | 0, 0, spots.length - 1);
@@ -267,7 +305,7 @@
     state.dayT = (((state.dayT || 0) + dt / DAY_LEN) % 1 + 1) % 1;
     if (state.dayT < beforeT) {
       const fish = tankList();
-      if (fish.length) {
+      if (unlocked('nursery') && fish.length) {
         let gain = 0;
         for (const id of fish) { const sp = SPECIES_BY_ID[id]; if (sp) gain += 1 + sp.tier; }
         state.tankRoe = Math.min(60, (state.tankRoe || 0) + gain);
@@ -277,9 +315,9 @@
     }
     const after = todInfo().idx;
     const season = seasonInfo(), fest = currentFestival();
-    const seasonId = season.id, festId = fest ? fest.id : '';
+    const seasonId = unlocked('seasons') ? season.id : '', festId = fest ? fest.id : '';
     if (state.lastSeason !== seasonId || state.lastFestival !== festId) {
-      if (viewBuilt && state.lastSeason && state.lastSeason !== seasonId) toast(`${season.name} arrives — ${season.desc}`, 'cyan');
+      if (viewBuilt && state.lastSeason && seasonId && state.lastSeason !== seasonId) toast(`${season.name} arrives — ${season.desc}`, 'cyan');
       if (viewBuilt && state.lastFestival && state.lastFestival !== festId && fest) toast(`${fest.name}! ${fest.desc}`, 'gold');
       state.lastSeason = seasonId; state.lastFestival = festId;
       save();
@@ -336,6 +374,7 @@
     return Object.assign({ idx: SEASONS.indexOf(s), month: m + 1, day: d.getDate() }, s);
   }
   function currentFestival(now) {
+    if (!unlocked('seasons')) return null;
     const d = now ? new Date(now) : new Date();
     const md = (d.getMonth() + 1) * 100 + d.getDate();
     for (const f of FESTIVALS) {
@@ -350,6 +389,7 @@
     return Math.abs(Art.hashStr(sp.id + '-season')) % SEASONS.length;
   }
   function activeStyleSkill() {
+    if (!unlocked('techniques')) return STYLE_SKILLS[0];
     return STYLE_SKILLS.find(s => s.id === state.styleSkill) || STYLE_SKILLS[0];
   }
 
@@ -603,6 +643,7 @@
      HUD
      ------------------------------------------------------------ */
   function updateHud() {
+    applyUnlocks();
     const badge = document.getElementById('lvlBadge');
     const num = document.getElementById('lvlNum');
     const fill = document.getElementById('xpFill');
@@ -621,19 +662,22 @@
     if (envIcon) envIcon.textContent = tod.icon;
     if (envVal) envVal.textContent = tod.name + ' · ' + weather.name;
     const season = seasonInfo(), fest = currentFestival();
-    if (envChip) envChip.title = `${season.name}: ${season.desc}  ${tod.name}: ${tod.desc}  ${weather.name}: ${weather.desc}${fest ? '  ' + fest.name + ': ' + fest.desc : ''}`;
+    if (envChip) envChip.title = (unlocked('seasons') ? `${season.name}: ${season.desc}  ` : '') + `${tod.name}: ${tod.desc}  ${weather.name}: ${weather.desc}` + (unlocked('seasons') && fest ? `  ${fest.name}: ${fest.desc}` : '');
     lastHudEnv = tod.id + '|' + weather.id;
     const muteBtn = document.getElementById('muteBtn');
     if (muteBtn) { muteBtn.textContent = state.muted ? '✕' : '♪'; muteBtn.classList.toggle('off', !!state.muted); }
 
-    // bait rail
+    // bait rail — early levels stay quiet: rod + bait only until systems unlock
     const r = rod(), spot = currentSpot();
-    let html = `<button class="spot-chip" id="spotChip" title="${spot.desc} Click to switch spot"><span>SPOT</span><b>${spot.name}</b><i>⇄</i></button>`;
+    let html = '';
+    if (unlocked('spots')) html += `<button class="spot-chip" id="spotChip" title="${spot.desc} Click to switch spot"><span>SPOT</span><b>${spot.name}</b><i>⇄</i></button>`;
     html += `<div class="rod-chip"><span>ROD</span><b>${r.name}</b></div>`;
-    html += `<button class="rod-chip creel-chip" data-open-journal="creel" title="Open your Creel to sell or keep fish"><span>CREEL</span><b>${state.creel.length}/${CREEL_CAP}</b></button>`;
-    for (const rec of CRAFT_RECIPES) {
-      const n = (state.buffs && state.buffs[rec.id]) | 0;
-      if (n > 0) html += `<span class="buff-chip" title="${rec.desc}">${rec.sym} ${rec.name.split(' ')[0]} ×${n}</span>`;
+    if (unlocked('creel')) html += `<button class="rod-chip creel-chip" data-open-journal="creel" title="Open your Creel to sell or keep fish"><span>CREEL</span><b>${state.creel.length}/${CREEL_CAP}</b></button>`;
+    if (unlocked('craft')) {
+      for (const rec of CRAFT_RECIPES) {
+        const n = (state.buffs && state.buffs[rec.id]) | 0;
+        if (n > 0) html += `<span class="buff-chip" title="${rec.desc}">${rec.sym} ${rec.name.split(' ')[0]} ×${n}</span>`;
+      }
     }
     for (const b of BAITS) {
       if (!state.baits.includes(b.id)) continue;
@@ -1022,6 +1066,7 @@
     let total = 0;
     const r = rod();
     const spot = currentSpot(), wx = currentWeather(), tod = todInfo();
+    const seasonOn = unlocked('seasons');
     const season = seasonInfo(), fest = currentFestival(), sk = activeStyleSkill().id;
     for (const sp of list) {
       if (state.level < minLevelOf(sp)) continue;
@@ -1041,7 +1086,7 @@
       const pref = speciesTimePref(sp);
       if (pref >= 0) w *= (pref === tod.idx ? 1.35 : 0.82);
       const sPref = speciesSeasonPref(sp);
-      if (sPref >= 0) w *= (sPref === season.idx ? 1.28 : 0.86);
+      if (seasonOn && sPref >= 0) w *= (sPref === season.idx ? 1.28 : 0.86);
       if (spot.idx >= 1 && sp.depth === 'deep') w *= 1.2;
       if (w > 0) { cand.push({ sp, w }); total += w; }
     }
@@ -1102,7 +1147,7 @@
     }
     // Deep casts can haul up a small school when a trawl triggers.
     if (zoneFromPower(castPower) === 'deep' && !currentSpot().ice &&
-      (forceTrawl || Math.random() < 0.14 + modLevel('line') * 0.03)) {
+      (forceTrawl || (unlocked('trawl') && Math.random() < 0.14 + modLevel('line') * 0.03))) {
       const pool = (SPECIES_BY_REALM[state.realm] || []).filter(sp => sp.tier <= 2);
       const extraN = 1 + (Math.random() < 0.35 ? 1 : 0);
       for (let i = 0; i < extraN && pool.length; i++) pendingExtras.push(pool[Math.floor(Math.random() * pool.length)]);
@@ -1150,7 +1195,7 @@
       if (state.buffs.chum > 0) state.buffs.chum--;
       if (state.buffs.lure > 0) state.buffs.lure--;
     }
-    spawnLureShadows(pending);
+    if (unlocked('lure')) spawnLureShadows(pending);
     if (spot.ice) toast('Ice hole cut — bites come fast, but the hole freezes over in 18s!', 'cyan');
     if (hs) { toast('Feeding ring! Something is circling here…', 'cyan'); Sound.play('nibble'); }
     save(); updateHud();
@@ -1194,7 +1239,7 @@
     }
   }
   function twitchLure() {
-    if (mode !== 'wait' || !bobber) return;
+    if (!unlocked('lure') || mode !== 'wait' || !bobber) return;
     lureHeat = clamp(lureHeat + 0.24, 0, 1);
     waitT = Math.max(0.18, waitT - 0.28);
     bobber.dip = 6;
@@ -1226,7 +1271,7 @@
   function startBite() {
     if (!pending) { mode = 'after'; afterT = 0.5; return; }
     // Working the lure draws in better fish: with enough twitch heat, re-roll the bite.
-    if (lureHeat >= 0.5) {
+    if (unlocked('lure') && lureHeat >= 0.5) {
       const sp2 = pickFish(state.realm, zoneFromPower(castPower), state.bait, { hotspot: !!waitHotspot, lure: lureHeat });
       if (sp2) {
         if (sp2 !== pending) pendingDouble = Math.random() < DOUBLE_BITE_CHANCE[sp2.tier];
@@ -1401,7 +1446,7 @@
     const isNew = !(e.count > 0);
     const newRecord = !isNew && size > e.maxSize;
     let xp = Math.round(sp.xp * (1 + qIdx * 0.12) * (1 + r.luck * 0.35));
-    if (isNew) xp += 150;
+    if (isNew) xp += 80;
     const festNow = currentFestival();
     if (festNow) xp = Math.round(xp * (festNow.xpMod || 1));
 
@@ -1475,6 +1520,12 @@
     for (const r of REALMS) if (r.level === lv) toast(`New realm unlocked: ${r.name}`, 'cyan');
     for (const k in STYLES) if (STYLES[k].level === lv) toast(`New technique: ${STYLES[k].name}`, 'cyan');
     for (const r of RODS) if (r.level === lv && r.cost > 0) toast(`New rod available in Tackle: ${r.name}`, 'gold');
+    const newAtLv = UNLOCK_DEFS.filter(u => u.level === lv).map(u => u.name);
+    if (newAtLv.length) {
+      const shown = newAtLv.slice(0, 4).join(' · ') + (newAtLv.length > 4 ? ` +${newAtLv.length - 4} more` : '');
+      toast(`New at Lv ${lv}: ${shown}`, 'cyan');
+    }
+    applyUnlocks();
   }
 
   /* ------------------------------------------------------------
@@ -1482,7 +1533,8 @@
      ------------------------------------------------------------ */
   function ensureQuests(force) {
     const today = todayKey();
-    if (!force && state.questDate === today && Array.isArray(state.quests) && state.quests.length) return;
+    const goalCount = state.level < 5 ? 2 : 3;
+    if (!force && state.questDate === today && Array.isArray(state.quests) && state.quests.length >= goalCount) return;
     state.questDate = today;
     const rnd = Art.mulberry32(Art.hashStr('quests-' + today));
     const picked = [];
@@ -1495,7 +1547,7 @@
     };
     const depthIds = ['shallow', 'mid', 'deep'];
     const depthNames = { shallow: 'Shallows', mid: 'Midwater', deep: 'Deep' };
-    const unlocked = REALMS.filter(r => r.level <= state.level);
+    const unlockedRealms = REALMS.filter(r => r.level <= state.level);
     const templates = [
       () => { const n = 3 + Math.floor(rnd() * 4); add('any', n, null, `Land ${n} fish`, 80 + n * 15, 60 + n * 10); },
       () => {
@@ -1504,7 +1556,7 @@
         add('tier', n, { tier: tier, key: 't' + tier }, `Catch ${n} ${TIERS[tier].name}${tier > 1 ? ' or better' : ''} fish`, 140 * tier, 90 * tier);
       },
       () => {
-        const rx = unlocked[Math.floor(rnd() * unlocked.length)] || REALMS[0];
+        const rx = unlockedRealms[Math.floor(rnd() * unlockedRealms.length)] || REALMS[0];
         add('realm', 2, { realm: rx.id, key: rx.id }, `Catch 2 fish in ${rx.name}`, 140, 90);
       },
       () => { const d = depthIds[Math.floor(rnd() * 3)]; add('depth', 2, { depth: d, key: d }, `Catch 2 fish from the ${depthNames[d]}`, 120, 80); },
@@ -1512,7 +1564,7 @@
       () => add('new', 1, { key: 'new' }, 'Discover a brand-new species', 220, 140),
       () => { const b = state.baits[Math.floor(rnd() * state.baits.length)]; const bn = (BAITS.find(x => x.id === b) || {}).name || b; add('bait', 2, { bait: b, key: b }, `Catch 2 fish on ${bn}`, 130, 80); },
       () => { const ph = TOD_PHASES[Math.floor(rnd() * 4)]; add('tod', 2, { tod: ph.id, key: ph.id }, `Catch 2 fish during ${ph.name.toLowerCase()}`, 140, 90); },
-      () => add('spot', 2, { spotIdx: 1, key: 'wild' }, 'Catch 2 fish at a wilder spot', 160, 100),
+      ...(unlocked('spots') ? [() => add('spot', 2, { spotIdx: 1, key: 'wild' }, 'Catch 2 fish at a wilder spot', 160, 100)] : []),
       () => add('variant', 1, { key: 'variant' }, 'Catch an unusual variant (Iridescent or rarer)', 200, 130)
     ];
     const order = templates.map((_, i) => i);
@@ -1520,8 +1572,8 @@
       const j = Math.floor(rnd() * (i + 1));
       const t = order[i]; order[i] = order[j]; order[j] = t;
     }
-    for (const i of order) { if (picked.length >= 3) break; templates[i](); }
-    state.quests = picked.slice(0, 3);
+    for (const i of order) { if (picked.length >= goalCount) break; templates[i](); }
+    state.quests = picked.slice(0, goalCount);
     save();
   }
 
@@ -1769,6 +1821,7 @@
 
   function showResult(res) {
     const sp = res.sp, tier = TIERS[sp.tier], qual = res.quality, varnt = res.variant;
+    const showCreel = unlocked('creel'), showPostcard = unlocked('postcards');
     const badges = [];
     if (res.isNew) badges.push('<span class="badge new">NEW SPECIES</span>');
     if (res.newRecord) badges.push('<span class="badge rec">NEW RECORD</span>');
@@ -1789,14 +1842,14 @@
       <p class="lore">${sp.desc}</p>
       ${res.extras && res.extras.length ? `<div class="trawl-bonus">⚓ Trawl bonus: ${res.extras.map(e => `${e.sp.name} (${fmt(e.coins)} c)`).join(' · ')}</div>` : ''}
       <div class="result-actions">
-        <button class="secondary" id="resultRelease" title="Release it back for bonus XP">Release</button>
-        <button class="secondary" id="resultKeep" title="Keep it in your Creel to sell later">Keep</button>
+        ${showCreel ? `<button class="secondary" id="resultRelease" title="Release it back for bonus XP">Release</button>
+        <button class="secondary" id="resultKeep" title="Keep it in your Creel to sell later">Keep</button>` : ''}
         <button class="primary" id="resultContinue">Sell +${fmt(res.coins)} c</button>
       </div>
-      <div class="result-subactions">
+      ${showPostcard ? `<div class="result-subactions">
         <button class="link-btn" id="resultPostcard">Save Postcard</button>
-        <span class="release-note">Release grants +${fmt(Math.max(10, Math.round(res.xp * 0.35)))} bonus XP</span>
-      </div>
+        ${showCreel ? `<span class="release-note">Release grants +${fmt(Math.max(10, Math.round(res.xp * 0.35)))} bonus XP</span>` : ''}
+      </div>` : ''}
     </div>`;
     pendingResult = res;
     openModal('result', html, true);
@@ -1971,7 +2024,7 @@
         <div><span>Depth</span><b>${depth.name}</b></div>
         <div><span>Preferred bait</span><b><i class="dot" style="background:${bait.color}"></i>${bait.name}</b></div>
         <div><span>Best time</span><b>${prefName}</b></div>
-        <div><span>Best season</span><b>${sPrefName}</b></div>
+        ${unlocked('seasons') ? `<div><span>Best season</span><b>${sPrefName}</b></div>` : ''}
         <div><span>Min level</span><b>Lv ${minLvl}+</b></div>
         <div><span>Technique</span><b>${st.name}${state.level < st.level ? ` (unlocks Lv ${st.level})` : ''}</b></div>
         <div><span>Size range</span><b>${sp.smin}–${sp.smax} cm</b></div>
@@ -2055,7 +2108,7 @@
             <div class="tank-empty ${ids.length ? 'hidden' : ''}">Your tank is quiet… add a caught fish from the list.</div>
           </div>
           <div class="tank-caption">Tap a fish on the right to add or remove it. New species slip in automatically when there's room. Just watch them swim.</div>
-          <div class="tank-nursery"><span>Nursery roe: <b>${state.tankRoe | 0}</b> / 60 — fish breed roe each full day cycle.</span><button class="btn-mini accent" data-collect-roe ${(state.tankRoe | 0) > 0 ? '' : 'disabled'}>Collect (+${fmt((state.tankRoe | 0) * 12 + state.level * 2)} c)</button></div>
+          ${unlocked('nursery') ? `<div class="tank-nursery"><span>Nursery roe: <b>${state.tankRoe | 0}</b> / 60 — fish breed roe each full day cycle.</span><button class="btn-mini accent" data-collect-roe ${(state.tankRoe | 0) > 0 ? '' : 'disabled'}>Collect (+${fmt((state.tankRoe | 0) * 12 + state.level * 2)} c)</button></div>` : ''}
         </div>
         <div class="tank-side">
           <div class="tank-decor">${TANK_DECORS.map(d => `<button class="decor-btn ${state.tankDecor === d.id ? 'active' : ''}" data-tank-decor="${d.id}">${d.name}</button>`).join('')}</div>
@@ -2130,6 +2183,7 @@
   }
 
   function openTank() {
+    if (!unlocked('tank')) { toast('The Fish Tank unlocks at Lv 4.', 'warn'); return; }
     if (modalOpen === 'tank') { sheet.innerHTML = tankHtml(); decorateTank(); return; }
     openModal('tank', tankHtml());
     decorateTank();
@@ -2307,8 +2361,10 @@
      EXTRA CONTENT SYSTEMS: INN ORDERS, RUMORS, DERBY, TRAPS, TANK ROE
      ------------------------------------------------------------ */
   function ensureOrders(force) {
+    if (!unlocked('orders')) { state.orders = []; return; }
     const today = todayKey();
-    if (!force && state.ordersDate === today && Array.isArray(state.orders) && state.orders.length) return;
+    const orderCount = state.level >= 6 ? 2 : 1;
+    if (!force && state.ordersDate === today && Array.isArray(state.orders) && state.orders.length >= orderCount) return;
     state.ordersDate = today;
     const rnd = Art.mulberry32(Art.hashStr('orders-' + today));
     const maxRealmLv = Math.max(1, state.level + 1);
@@ -2316,7 +2372,7 @@
     if (!pool.length) pool = SPECIES.filter(sp => sp.tier <= 1);
     const orders = [];
     const used = {};
-    for (let tries = 0; tries < 40 && orders.length < 2; tries++) {
+    for (let tries = 0; tries < 40 && orders.length < orderCount; tries++) {
       if (pool.length < 1) break;
       const sp = pool[Math.floor(rnd() * pool.length)];
       if (!sp || used[sp.id]) continue;
@@ -2333,6 +2389,7 @@
     save();
   }
   function trackOrderCatch(res) {
+    if (!unlocked('orders')) return;
     ensureOrders();
     let changed = false;
     for (const o of state.orders) {
@@ -2350,6 +2407,7 @@
     if (changed) save();
   }
   function ordersHtml() {
+    if (!unlocked('orders')) return '';
     ensureOrders();
     if (!state.orders.length) return `<div class="journal-note">The inn has no orders today.</div>`;
     const list = state.orders.map((o, i) => {
@@ -2369,6 +2427,7 @@
     return `<div class="journal-note">Inn orders — the cook pays for fresh fish. They refresh each day.</div>${list}`;
   }
   function claimOrder(idx) {
+    if (!unlocked('orders')) return;
     ensureOrders();
     const o = state.orders[idx];
     if (!o || !o.done || o.claimed) return;
@@ -2380,6 +2439,7 @@
     checkAchievements(); save(); updateHud();
   }
   function rumorBoardHtml() {
+    if (!unlocked('rumor')) return '';
     const uncaught = SPECIES.filter(sp => sp.tier >= 3 && !compHas(sp.id));
     if (!uncaught.length) return `<div class="journal-note">The rumor board is quiet — every legend has been caught.</div>`;
     const lines = uncaught.slice(0, 3).map(sp => {
@@ -2409,6 +2469,7 @@
     }
   }
   function startDerby() {
+    if (!unlocked('derby')) { toast('The Daily Derby unlocks at Lv 5.', 'warn'); return; }
     if (derbyRun) return;
     if (derbyDoneToday()) { toast('Today\'s derby is done — come back tomorrow!', 'warn'); return; }
     if (mode !== 'idle' && mode !== 'after') { toast('Reel in first before starting the derby.', 'warn'); return; }
@@ -2481,6 +2542,7 @@
     if (modalOpen === 'journal') refreshJournal();
   }
   function derbyHtml() {
+    if (!unlocked('derby')) return '';
     const done = derbyDoneToday();
     const best = (state.derby && state.derby.date === todayKey() && (state.derby.plays || 0) > 0) ? state.derby : null;
     let boardHtml;
@@ -2498,6 +2560,7 @@
 
   /* Passive crab pots */
   function setTrap() {
+    if (!unlocked('traps')) { toast('Crab pots unlock at Lv 6.', 'warn'); return; }
     if (state.traps.length >= TRAP_MAX) { toast(`All ${TRAP_MAX} crab pots are already set.`, 'warn'); return; }
     if (state.coins < 40) { toast('A crab pot costs 40 coins.', 'warn'); return; }
     const spot = currentSpot();
@@ -2540,6 +2603,7 @@
     toast(`Crab pot haul: ${sp.name}!`, 'cyan');
   }
   function trapsHtml() {
+    if (!unlocked('traps')) return '';
     const rows = state.traps.map((t, i) => {
       const r = REALM_BY_ID[t.realm];
       const rem = Math.max(0, Math.ceil(t.ready - t.t));
@@ -2550,6 +2614,7 @@
       ${rows ? `<div class="trap-list">${rows}</div>` : `<div class="journal-note">Set a pot at your current spot. It fills in ${TRAP_TIME}s and yields a bonus fish when collected.</div>`}</div>`;
   }
   function collectTankRoe() {
+    if (!unlocked('nursery')) { toast('Tank nursery roe unlocks at Lv 7.', 'warn'); return; }
     const roe = state.tankRoe | 0;
     if (roe <= 0) return;
     const coins = roe * 12 + state.level * 2;
@@ -2902,10 +2967,11 @@
           <div class="q-reward">Reward: +${fmt(q.rewardCoins)} coins · +${fmt(q.rewardXp)} XP</div>
         </div>`;
       }).join('');
-      return `<div class="journal-note">Today's goals — catch, explore and claim rewards. They refresh each day.</div>${list}
-        <h4 class="j-sec">Inn Orders</h4>${ordersHtml()}
-        ${derbyHtml()}
-        <h4 class="j-sec">Rumor Board</h4>${rumorBoardHtml()}`;
+      let extra = '';
+      if (unlocked('orders')) extra += `<h4 class="j-sec">Inn Orders</h4>${ordersHtml()}`;
+      extra += derbyHtml();
+      if (unlocked('rumor')) extra += `<h4 class="j-sec">Rumor Board</h4>${rumorBoardHtml()}`;
+      return `<div class="journal-note">Today's goals — catch, explore and claim rewards. They refresh each day.</div>${list}${extra}`;
     }
     if (tab === 'achievements') {
       const un = ACHIEVEMENTS.filter(a => state.ach[a.id]).length;
@@ -3004,10 +3070,19 @@
   }
 
   function journalHtml() {
-    const tabs = [['quests', 'Goals'], ['achievements', 'Achievements'], ['realms', 'Realms'], ['creel', 'Creel'], ['postcards', 'Postcards'], ['log', 'Log'], ['cloud', 'Cloud'], ['settings', 'Settings']];
+    const allTabs = [['quests', 'Goals'], ['achievements', 'Achievements'], ['realms', 'Realms'], ['creel', 'Creel'], ['postcards', 'Postcards'], ['log', 'Log'], ['cloud', 'Cloud'], ['settings', 'Settings']];
+    const tabs = allTabs.filter(([id]) => {
+      if (id === 'achievements') return unlocked('achievements');
+      if (id === 'realms') return unlocked('realmsTab');
+      if (id === 'postcards') return unlocked('postcards');
+      if (id === 'log') return unlocked('log');
+      return true;
+    });
+    if (!tabs.some(([id]) => id === journalTab)) journalTab = 'quests';
     const tabBar = tabs.map(([id, name]) => `<button class="tab ${journalTab === id ? 'active' : ''}" data-journal-tab="${id}">${name}</button>`).join('');
     const fest = currentFestival();
-    return `<div class="modal-head"><h2>Angler's Journal</h2><div class="head-note">${seasonInfo().name}${fest ? ' · ' + fest.name : ''} · ${todInfo().name} · ${currentWeather().name} · Lv ${state.level}</div><button class="xbtn" data-close>✕</button></div>
+    const seasonPart = unlocked('seasons') ? `${seasonInfo().name}${fest ? ' · ' + fest.name : ''} · ` : '';
+    return `<div class="modal-head"><h2>Angler's Journal</h2><div class="head-note">${seasonPart}${todInfo().name} · ${currentWeather().name} · Lv ${state.level}</div><button class="xbtn" data-close>✕</button></div>
       <div class="tabs journal-tabs">${tabBar}</div>
       <div class="journal-body">${journalTabHtml(journalTab)}</div>`;
   }
@@ -3172,6 +3247,7 @@
   }
   function openJournal(tab) {
     if (transition) return;
+    if (!unlocked('journal')) { toast('The Journal unlocks at Lv 2.', 'warn'); return; }
     if (tab) journalTab = tab;
     if (modalOpen === 'journal') { refreshJournal(); return; }
     openModal('journal', journalHtml());
@@ -3247,11 +3323,17 @@
       </div>`;
     }).join('');
     const skills = STYLE_SKILLS.map(sk => `<button class="decor-btn ${state.styleSkill === sk.id ? 'active' : ''}" data-style-skill="${sk.id}">${sk.name}</button>`).join('');
-    return `<div class="modal-head"><h2>Tackle Shop</h2><div class="head-note gold">◆ ${fmt(state.coins)} coins · Creel ${creelFish}/${CREEL_CAP}</div><button class="xbtn" data-close>✕</button></div>
+    const third = [];
+    if (unlocked('upgrades')) third.push(`<h4>Rod Upgrades</h4>${mods}`);
+    if (unlocked('craft')) third.push(`<h4>Craft Bait</h4>${crafts}`);
+    if (unlocked('cooking')) third.push(`<h4>Cook Dishes</h4>${dishes}`);
+    if (unlocked('techniques')) third.push(`<h4>Technique</h4><div class="tank-decor">${skills}</div><div class="si-desc">${activeStyleSkill().desc}</div>`);
+    const creelNote = unlocked('creel') ? ` · Creel ${creelFish}/${CREEL_CAP}` : '';
+    return `<div class="modal-head"><h2>Tackle Shop</h2><div class="head-note gold">◆ ${fmt(state.coins)} coins${creelNote}</div><button class="xbtn" data-close>✕</button></div>
       <div class="shop-cols">
         <div class="shop-col"><h4>Rods</h4>${rods}</div>
         <div class="shop-col"><h4>Bait <small>— unlock once, use forever</small></h4>${baits}</div>
-        <div class="shop-col"><h4>Rod Upgrades</h4>${mods}<h4>Craft Bait</h4>${crafts}<h4>Cook Dishes</h4>${dishes}<h4>Technique</h4><div class="tank-decor">${skills}</div><div class="si-desc">${activeStyleSkill().desc}</div></div>
+        ${third.length ? `<div class="shop-col">${third.join('')}</div>` : ''}
       </div>`;
   }
   function refreshShop() {
@@ -3383,6 +3465,22 @@
   }
   function openHelp(lock) {
     openModal('help', helpHtml(), lock);
+  }
+  function welcomeHtml() {
+    return `<div class="modal-head"><h2>Welcome, Angler</h2><button class="xbtn" data-close>✕</button></div>
+      <div class="welcome">
+        <p>You found the old dock. Here is all you need to start:</p>
+        <ol class="help-steps">
+          <li><b>Hold mouse / SPACE</b> on the water, then release in the sweet spot to cast.</li>
+          <li>Wait for the <b>!</b>, then <b>click / SPACE</b> to set the hook.</li>
+          <li>Win the short fishing minigame to land your catch.</li>
+        </ol>
+        <p class="welcome-note">More tools — Creel, spots, seasons, tank, derby and more — unlock a few at a time as you level up. Press <b>?</b> anytime for the full guide.</p>
+        <button class="primary" data-close>Let's fish!</button>
+      </div>`;
+  }
+  function openWelcome() {
+    openModal('welcome', welcomeHtml(), true);
   }
 
   /* ------------------------------------------------------------
@@ -3708,8 +3806,10 @@
       else if (mode === 'charge') hint = power < CAST_MIN ? 'TOO WEAK — keep holding!' : power > CAST_MAX ? 'TOO STRONG — release sooner!' : 'RELEASE to cast!';
       else if (mode === 'tangle') hint = 'TANGLED — TAP / SPACE to free the line!';
       else if (mode === 'wait') hint = currentSpot().ice
-        ? `Ice hole: ${Math.max(0, Math.ceil(iceT))}s — tap / SPACE to twitch the lure`
-        : (lureHeat > 0.75 ? 'The shadows are closing in — get ready!' : 'Twitch the lure — tap / SPACE');
+        ? `Ice hole: ${Math.max(0, Math.ceil(iceT))}s — wait for a bite!`
+        : unlocked('lure')
+          ? (lureHeat > 0.75 ? 'The shadows are closing in — get ready!' : 'Twitch the lure — tap / SPACE')
+          : 'Wait for a bite…';
       else if (mode === 'bite') {
         if (pendingDouble) hint = biteStage >= 2 ? 'DOUBLE BITE — TAP / CLICK AGAIN!' : 'DOUBLE BITE — get ready for the second strike!';
         else hint = 'TAP / CLICK to set the hook!';
@@ -3972,6 +4072,7 @@
     if (tutorialSkipEl) tutorialSkipEl.addEventListener('click', () => { Sound.play('click'); skipTutorial(); });
     ensureQuests();
     ensureOrders();
+    applyUnlocks();
     applySettings();
     updateHud();
     setRealm();
@@ -3982,7 +4083,7 @@
     // first-time intro
     if (!state.introSeen) {
       state.introSeen = true; save();
-      openHelp(true);
+      openWelcome();
     }
 
     app.ticker.add((ticker) => {

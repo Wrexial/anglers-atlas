@@ -513,7 +513,7 @@
   }
 
   function xpNeed(level) {
-    return Math.floor(35 + 14 * Math.pow(level, 1.45));
+    return Math.floor(65 + 16 * Math.pow(level, 1.45));
   }
 
   window.GAME_DATA = {
