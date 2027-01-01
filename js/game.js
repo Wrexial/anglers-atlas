@@ -214,12 +214,28 @@
     const idx = clamp(state.spots[realm.id] | 0, 0, spots.length - 1);
     return spots[idx];
   }
+  function applySpotVisuals() {
+    if (!viewBuilt) return;
+    const spot = currentSpot();
+    L.bgOpts.spot = spot.idx;
+    bgSprite.texture = Art.getBackgroundTexture(realm, L.bgOpts);
+    bgSprite.width = L.vw; bgSprite.height = L.vh;
+    rebuildAmbient();
+    spotFx = 0.7;
+    for (let i = 0; i < 4; i++) {
+      const x = L.sceneL + (0.24 + i * 0.17) * (L.sceneR - L.sceneL);
+      spawnRipple(x, L.horizon + 52 + (i % 2) * 34, 70 + i * 10);
+    }
+  }
   function cycleSpot() {
     if (transition || modalOpen) return;
+    if (mode !== 'idle' && mode !== 'after') { toast('Finish this cast before moving spots.', 'warn'); return; }
     const spots = realmSpots();
     const cur = clamp(state.spots[realm.id] | 0, 0, spots.length - 1);
     const next = (cur + 1) % spots.length;
     state.spots[realm.id] = next;
+    resetToIdle();
+    applySpotVisuals();
     save(); updateHud();
     Sound.play('click');
     toast(`${spots[next].name} — ${spots[next].desc}`, 'cyan');
@@ -373,7 +389,7 @@
     const changed = L.portrait !== portrait || L.vw !== vw || L.vh !== vh;
     L.portrait = portrait; L.vw = vw; L.vh = vh;
     L.scale = Math.max(cvw / vw, cvh / vh);
-    L.bgOpts = { w: vw, h: vh, portrait: portrait, horizon: L.horizon, sceneOX: L.ox };
+    L.bgOpts = { w: vw, h: vh, portrait: portrait, horizon: L.horizon, sceneOX: L.ox, spot: currentSpot().idx };
     return changed;
   }
   function castTarget(power) {
@@ -402,6 +418,7 @@
   let ripples = [], splashes = [];
   let leaps = [], leapT = 4.5; // occasional ambient fish jumping in the background
   let snags = [], hotspots = [], hotspotT = 7; // visible hazards + active feeding rings
+  let spotFx = 0; // short visual wash/transition when swapping fishing spots
   let tankAnim = null; // requestAnimationFrame handle for the Fish Tank modal
   let tangle = null; // { snag, t, hits, need } when a cast catches on a hazard
   let castHotspot = null;
@@ -562,11 +579,12 @@
     leaps = []; leapT = 3 + Math.random() * 4;
     hotspots = []; hotspotT = 6 + Math.random() * 4;
     snags = [];
+    const spotIdx = currentSpot().idx;
     {
-      const rnd = Art.mulberry32(Art.hashStr(realm.id + '-snags'));
-      const types = ['lily', 'rock', 'kelp', 'drift'];
+      const rnd = Art.mulberry32(Art.hashStr(realm.id + '-snags-' + spotIdx));
+      const types = spotIdx ? ['kelp', 'lily', 'drift', 'rock', 'lily', 'kelp'] : ['lily', 'rock', 'kelp', 'drift'];
       const wx = currentWeather();
-      const count = 4 + (wx.rain > 0.2 ? 1 : 0);
+      const count = (spotIdx ? 6 : 4) + (wx.rain > 0.2 ? 1 : 0);
       for (let i = 0; i < count; i++) {
         let x, y;
         if (L.portrait) {
@@ -585,17 +603,19 @@
     const shadowMinX = L.sceneL + 40, shadowMaxX = L.sceneR - 40;
     const shadowMinY = L.horizon + 62;
     const shadowMaxY = L.portrait ? Math.min(L.vh - 280, L.horizon + 520) : L.vh - 90;
-    for (let i = 0; i < 6; i++) {
-      const idx = Math.floor(Math.random() * Math.min(list.length, 4));
+    const srnd = Art.mulberry32(Art.hashStr(realm.id + '-shadows-' + spotIdx));
+    const shadowCount = spotIdx ? 8 : 6;
+    for (let i = 0; i < shadowCount; i++) {
+      const idx = Math.floor(srnd() * Math.min(list.length, 4));
       const sp = list[idx];
       const spr = new PIXI.Sprite(Art.getSilhouetteTexture(sp));
       spr.anchor.set(0.5);
-      const sc = (L.portrait ? 0.18 : 0.26) + Math.random() * (L.portrait ? 0.22 : 0.32);
-      const dir = Math.random() < 0.5 ? 1 : -1;
+      const sc = (L.portrait ? 0.18 : 0.26) + srnd() * (L.portrait ? 0.22 : 0.32);
+      const dir = srnd() < 0.5 ? 1 : -1;
       const sh = {
-        spr, x: shadowMinX + Math.random() * (shadowMaxX - shadowMinX),
-        y: shadowMinY + Math.random() * Math.max(40, shadowMaxY - shadowMinY),
-        vx: dir * (5 + Math.random() * 11), ph: Math.random() * 6.28, dir,
+        spr, x: shadowMinX + srnd() * (shadowMaxX - shadowMinX),
+        y: shadowMinY + srnd() * Math.max(40, shadowMaxY - shadowMinY),
+        vx: dir * (5 + srnd() * 11), ph: srnd() * 6.28, dir,
         minX: shadowMinX, maxX: shadowMaxX
       };
       spr.scale.set(sc * dir, sc);
@@ -770,6 +790,7 @@
     realm = REALM_BY_ID[state.realm];
     accentNum = parseInt(realm.pal.accent.slice(1), 16);
     glowNum = parseInt(realm.pal.glow.slice(1), 16);
+    L.bgOpts.spot = currentSpot().idx;
     bgSprite.texture = Art.getBackgroundTexture(realm, L.bgOpts);
     bgSprite.width = L.vw; bgSprite.height = L.vh;
     if (world) world.scale.set(1);
@@ -2942,6 +2963,26 @@
       }
       g.stroke({ width: 1.3, color: 0xcfe8ff, alpha: 0.16 + wx.rain * 0.14 });
     }
+    if (spotFx > 0) spotFx = Math.max(0, spotFx - dt);
+    // wilder spot: animated fireflies and drifting mist over the water
+    const spotNow = currentSpot();
+    if (spotNow.idx === 1) {
+      for (let i = 0; i < 3; i++) {
+        const mx = sceneL + ((time * 9 + i * sceneW / 3) % sceneW);
+        g.ellipse(mx, horizon + 28 + i * 18, 130, 13).fill({ color: glowNum, alpha: 0.045 });
+      }
+      const fireH = Math.max(80, Math.min(360, sceneH * 0.55));
+      for (let i = 0; i < 16; i++) {
+        const fx = sceneL + ((i * 173.3 + Math.sin(time * 0.35 + i * 1.4) * 70 + time * 12) % sceneW + sceneW) % sceneW;
+        const fy = horizon + 44 + ((i * 97.7) % fireH) + Math.sin(time * 0.8 + i * 1.7) * 9;
+        const a = 0.35 + 0.35 * Math.sin(time * 2.1 + i * 1.3);
+        g.circle(fx, fy, 1.5 + (i % 3) * 0.7).fill({ color: 0xd8ffe8, alpha: Math.max(0.05, a) });
+      }
+    }
+    if (spotFx > 0) {
+      const p = spotFx / 0.7;
+      g.rect(sceneL, L.sceneT, sceneW, sceneH).fill({ color: spotNow.idx ? 0xb8ffe0 : 0xffe8b0, alpha: p * 0.12 });
+    }
     // water shimmer
     const shimmerN = L.portrait ? 6 : 5;
     for (let i = 0; i < shimmerN; i++) {
@@ -3399,6 +3440,8 @@
     get journalTab() { return journalTab; },
     get snags() { return snags.length; },
     get hotspots() { return hotspots.length; },
+    get spot() { return currentSpot().idx; },
+    cycleSpot() { cycleSpot(); },
     get tutorialStep() { return state.tutorial; },
     get pendingResult() { return !!pendingResult; },
     get cloud() {

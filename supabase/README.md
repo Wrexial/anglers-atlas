@@ -1,9 +1,9 @@
 # Supabase
 
 This directory holds the SQL for Angler's Atlas's optional cloud save sync.
-The game reuses the Raidbound TCG Supabase project and Auth accounts, but stores
-its saves in a separate `public.anglers_atlas_saves` table so the two games never
-overwrite each other.
+The game reuses the shared **Wrexial Game Cloud** Supabase project and Auth
+accounts (originally created for Raidbound TCG), but stores its saves in a
+separate `public.anglers_atlas_saves` table so games never overwrite each other.
 
 - `schema.sql` — run once in the Supabase SQL editor (or `supabase db push`) to
   create the table, RLS policies, updated_at trigger and grants.

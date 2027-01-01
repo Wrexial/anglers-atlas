@@ -24,7 +24,7 @@ const CHROME_CANDIDATES = [
   fs.mkdirSync(shotsDir, { recursive: true });
   fs.mkdirSync(extraDir, { recursive: true });
   // Curated README screenshots are refreshed in shots/; everything else goes to git-ignored smoke-out/.
-  const CURATED = new Set(['01-idle.png', '02-atlas.png', '03-compendium.png', '04-shop.png', '05-help.png', '06-fight-tap.png', '11-fight-rhythm.png', '13-fight-duel.png', '14-fight-mythic.png', '15-result.png', '18-tank.png', '19-journal.png', '20-endgame.png', '21-cloud.png', 'mobile-portrait.png', 'travel.png']);
+  const CURATED = new Set(['01-idle.png', '02-atlas.png', '03-compendium.png', '04-shop.png', '05-help.png', '06-fight-tap.png', '11-fight-rhythm.png', '13-fight-duel.png', '14-fight-mythic.png', '15-result.png', '18-tank.png', '19-journal.png', '20-endgame.png', '21-cloud.png', '22-wild-spot.png', 'mobile-portrait.png', 'travel.png']);
   const shot = (name) => path.join(CURATED.has(name) ? shotsDir : extraDir, name);
 
   const errors = [];
@@ -482,6 +482,47 @@ const CHROME_CANDIDATES = [
   }
   const milestoneInfo = await page.evaluate(() => ({ millpond: !!window.AA.state.milestones.millpond, comp: Object.keys(window.AA.state.comp).length, ach: Object.keys(window.AA.state.ach).length }));
   console.log('SYSTEMS:', JSON.stringify({ questCount, envNight, envRest, albumCount, keptN, coinsBeforeSell, afterSell, releaseInfo, coinsBeforeSellBtn, sellInfo, upgradeInfo, decorId, favId, settingsInfo, snagCast, tangleMode, hotspotSpawn, milestoneInfo }));
+
+  // --- fishing spot swap: scene palette, decor and ambient change ---
+  const spotBackdrop = await page.evaluate(() => {
+    const r = window.AA.realm;
+    const opts = (s) => ({ w: 1280, h: 720, portrait: false, horizon: 300, sceneOX: 0, spot: s });
+    const c0 = window.Art.getBackgroundCanvas(r, opts(0));
+    const c1 = window.Art.getBackgroundCanvas(r, opts(1));
+    const a = c0.getContext('2d').getImageData(0, 0, c0.width, c0.height).data;
+    const b = c1.getContext('2d').getImageData(0, 0, c1.width, c1.height).data;
+    let diff = 0, n = 0;
+    for (let i = 0; i < a.length; i += 160) {
+      n++;
+      if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) diff++;
+    }
+    return { distinctCanvas: c0 !== c1, diffRatio: diff / Math.max(1, n) };
+  });
+  await page.evaluate(() => { window.AA.forceRealm('millpond'); window.AA.closeModal(); });
+  await new Promise(r => setTimeout(r, 350));
+  if ((await page.evaluate(() => window.AA.spot)) !== 0) {
+    await page.evaluate(() => window.AA.cycleSpot());
+    await new Promise(r => setTimeout(r, 950));
+  }
+  const spotBefore = await page.evaluate(() => ({ spot: window.AA.spot, snags: window.AA.snags }));
+  await page.screenshot({ path: shot('spot-dock.png') });
+  const spotSwapped = await page.evaluate(() => {
+    window.AA.cycleSpot();
+    return { spot: window.AA.spot, stateSpot: window.AA.state.spots.millpond };
+  });
+  await new Promise(r => setTimeout(r, 950));
+  const spotWild = await page.evaluate(() => ({ spot: window.AA.spot, snags: window.AA.snags, hotspots: window.AA.hotspots }));
+  await page.screenshot({ path: shot('22-wild-spot.png') });
+  const spotBack = await page.evaluate(() => {
+    window.AA.cycleSpot();
+    return { spot: window.AA.spot, stateSpot: window.AA.state.spots.millpond };
+  });
+  if (!(spotBackdrop.distinctCanvas && spotBackdrop.diffRatio > 0.12 && spotBefore.spot === 0 &&
+    spotSwapped.spot === 1 && spotSwapped.stateSpot === 1 && spotWild.spot === 1 && spotWild.snags > spotBefore.snags &&
+    spotBack.spot === 0 && spotBack.stateSpot === 0)) {
+    throw new Error('SPOT SWAP FAILED: ' + JSON.stringify({ spotBackdrop, spotBefore, spotSwapped, spotWild, spotBack }));
+  }
+  console.log('SPOTS:', JSON.stringify({ backdrop: spotBackdrop, before: spotBefore, swapped: spotSwapped, wild: spotWild, back: spotBack }));
 
   // --- atlas lore selection + zone travel animation ---
   await page.evaluate(() => { window.AA.forceLevel(40); window.AA.openModal('atlas'); });

@@ -1524,6 +1524,109 @@
     g.restore();
   }
 
+  // Wilder fishing spots get a cooler, deeper palette and their own painted
+  // shoreline details so swapping spots visibly changes the scene.
+  function spotPalette(P) {
+    return {
+      skyA: mix(P.skyA, '#0d2036', 0.28),
+      skyB: mix(P.skyB, '#6fc0b0', 0.22),
+      waterA: mix(P.waterA, '#1d8a84', 0.32),
+      waterB: mix(P.waterB, '#0d5866', 0.35),
+      waterC: mix(P.waterC, '#031e2a', 0.35),
+      accent: mix(P.accent, '#a8f0c0', 0.32),
+      glow: mix(P.glow, '#b6ffe4', 0.32),
+      far: mix(P.far, '#173a44', 0.25),
+      near: mix(P.near, '#0b2822', 0.25)
+    };
+  }
+  function spotRealm(realm, spot) {
+    if (!spot) return realm;
+    return Object.assign({}, realm, { pal: spotPalette(realm.pal) });
+  }
+  function paintWildDecor(g, realm, P, bh) {
+    const R = mulberry32(hashStr(realm.id + '-wildspot'));
+    // low mist band over the horizon
+    const mg = g.createLinearGradient(0, HORIZON - 12, 0, HORIZON + 86);
+    mg.addColorStop(0, rgba(P.glow, 0)); mg.addColorStop(0.45, rgba(P.glow, 0.17)); mg.addColorStop(1, rgba(P.glow, 0));
+    g.fillStyle = mg; g.fillRect(0, HORIZON - 12, W, 98);
+    // lily pads and floating plants scattered across the water
+    const padBase = mix(P.near, '#2f6a42', 0.6);
+    for (let i = 0; i < 9; i++) {
+      const x = 470 + R() * 760;
+      const y = HORIZON + 36 + R() * Math.max(80, Math.min(300, bh - HORIZON - 120));
+      const pr = 14 + R() * 17;
+      g.fillStyle = rgba(padBase, 0.82);
+      g.beginPath(); g.ellipse(x, y, pr, pr * 0.36, 0, 0.2, TAU - 0.3); g.lineTo(x, y); g.closePath(); g.fill();
+      g.fillStyle = rgba(mix(padBase, P.accent, 0.3), 0.4);
+      g.beginPath(); g.ellipse(x - pr * 0.15, y - 2, pr * 0.55, pr * 0.18, 0, 0, TAU); g.fill();
+      if (i % 3 === 0) { g.fillStyle = 'rgba(255,207,232,0.9)'; g.beginPath(); g.arc(x - 4, y - 3, 3.6, 0, TAU); g.fill(); }
+    }
+    // reeds and cattails along the right shoreline
+    const baseY = bh - 6;
+    for (let i = 0; i < 22; i++) {
+      const bx = W - 8 - R() * 290;
+      const hgt = 80 + R() * 180;
+      const sway = (R() - 0.5) * 64;
+      g.strokeStyle = rgba(i % 2 ? '#2d5e3b' : '#417a55', 0.9);
+      g.lineWidth = 3 + R() * 2.2; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(bx, baseY + 20);
+      g.quadraticCurveTo(bx + sway * 0.3, baseY + 20 - hgt * 0.55, bx + sway, baseY + 20 - hgt);
+      g.stroke();
+      if (i % 4 === 0) {
+        g.fillStyle = 'rgba(92,62,36,0.95)';
+        g.beginPath(); g.ellipse(bx + sway, baseY + 20 - hgt, 5, 16, 0.15, 0, TAU); g.fill();
+      }
+    }
+    // grassy bank in the bottom-right corner
+    g.fillStyle = rgba(mix(P.near, '#000000', 0.25), 0.7);
+    g.beginPath(); g.moveTo(W, bh); g.lineTo(W, bh - 96);
+    g.quadraticCurveTo(W - 128, bh - 106, W - 270, bh); g.closePath(); g.fill();
+    // tiny firefly lights
+    for (let i = 0; i < 34; i++) {
+      const x = 420 + R() * 840;
+      const y = HORIZON + 24 + R() * Math.max(90, Math.min(430, bh - HORIZON - 90));
+      const r = 1 + R() * 2.2;
+      g.fillStyle = rgba(P.glow, 0.32 + R() * 0.45);
+      g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+    }
+  }
+  function paintWildPortraitDecor(g, realm, P, vw, vh, hz) {
+    const R = mulberry32(hashStr(realm.id + '-wildportrait'));
+    const mg = g.createLinearGradient(0, hz - 12, 0, hz + 78);
+    mg.addColorStop(0, rgba(P.glow, 0)); mg.addColorStop(0.45, rgba(P.glow, 0.16)); mg.addColorStop(1, rgba(P.glow, 0));
+    g.fillStyle = mg; g.fillRect(0, hz - 12, vw, 92);
+    const padBase = mix(P.near, '#2f6a42', 0.6);
+    for (let i = 0; i < 8; i++) {
+      const x = vw * 0.42 + R() * vw * 0.56;
+      const y = hz + 42 + R() * Math.max(80, Math.min(320, vh - hz - 100));
+      const pr = 13 + R() * 17;
+      g.fillStyle = rgba(padBase, 0.82);
+      g.beginPath(); g.ellipse(x, y, pr, pr * 0.36, 0, 0.2, TAU - 0.3); g.lineTo(x, y); g.closePath(); g.fill();
+      if (i % 3 === 0) { g.fillStyle = 'rgba(255,207,232,0.9)'; g.beginPath(); g.arc(x - 4, y - 3, 3.4, 0, TAU); g.fill(); }
+    }
+    for (let i = 0; i < 16; i++) {
+      const bx = vw - 6 - R() * Math.min(190, vw * 0.3);
+      const baseY = vh - 12;
+      const hgt = 90 + R() * 200;
+      const sway = (R() - 0.5) * 46;
+      g.strokeStyle = rgba(i % 2 ? '#2d5e3b' : '#417a55', 0.9);
+      g.lineWidth = 3 + R() * 2; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(bx, baseY + 18);
+      g.quadraticCurveTo(bx + sway * 0.3, baseY + 18 - hgt * 0.55, bx + sway, baseY + 18 - hgt);
+      g.stroke();
+      if (i % 5 === 0) { g.fillStyle = 'rgba(92,62,36,0.95)'; g.beginPath(); g.ellipse(bx + sway, baseY + 18 - hgt, 4.5, 14, 0.15, 0, TAU); g.fill(); }
+    }
+    g.fillStyle = rgba(mix(P.near, '#000000', 0.25), 0.72);
+    g.beginPath(); g.moveTo(vw, vh); g.lineTo(vw, vh - 110);
+    g.quadraticCurveTo(vw - 90, vh - 118, vw - 190, vh); g.closePath(); g.fill();
+    for (let i = 0; i < 22; i++) {
+      const x = vw * 0.35 + R() * vw * 0.65;
+      const y = hz + 26 + R() * Math.max(100, vh - hz - 150);
+      g.fillStyle = rgba(P.glow, 0.32 + R() * 0.45);
+      g.beginPath(); g.arc(x, y, 1 + R() * 2.1, 0, TAU); g.fill();
+    }
+  }
+
   // Paints the 1280-wide landscape scene onto g. `bh` allows extending the water
   // downward for taller-than-16:9 viewports; opts controls dock + vignette so a
   // wide viewport can mirror clean edges before the dock is stamped on top.
@@ -1743,6 +1846,7 @@
 
     // foreground
     foreProps(g, realm, R, P);
+    if (opts.spot === 1) paintWildDecor(g, realm, P, bh);
     if (opts.dock !== false) drawDock(g, realm, P, opts.dockDx || 0, opts.dockDy || 0, bh);
 
     if (opts.vignette !== false) drawVignette(g, W, bh);
@@ -1761,7 +1865,9 @@
       return c;
     }
     const vw = opts.w || W, vh = opts.h || H;
-    const P = realm.pal;
+    const vr = spotRealm(realm, opts.spot);
+    const P = vr.pal;
+    const spot = opts.spot ? 1 : 0;
     if (opts.portrait) {
       // Portrait scene: use a native-width slice of the painted landscape around
       // the horizon, extend the sky above and the water below, and place the dock
@@ -1788,7 +1894,7 @@
       }
       // native-width landscape slice without dock/vignette
       const base = makeCanvas(W, H), bg = base.getContext('2d');
-      paintLandscape(bg, realm, H, { dock: false, vignette: false });
+      paintLandscape(bg, vr, H, { dock: false, vignette: false });
       // per-motif slice window that keeps the sun/moon in frame and avoids
       // cutting through big silhouettes at the edges on phone-width screens
       const sliceStarts = {
@@ -1825,7 +1931,8 @@
         g.fillStyle = blend; g.fillRect(0, yb - 26, vw, 52);
       }
       // dock + angler anchored to the bottom-left
-      drawDock(g, realm, P, 0, vh - H, H);
+      drawDock(g, vr, P, 0, vh - H, H);
+      if (spot) paintWildPortraitDecor(g, vr, P, vw, vh, hz);
       drawVignette(g, vw, vh);
       return c;
     }
@@ -1835,7 +1942,7 @@
       const ox = clamp(opts.sceneOX != null ? opts.sceneOX : Math.round((vw - W) / 2), 0, W);
       const c = makeCanvas(vw, vh), g = c.getContext('2d');
       const base = makeCanvas(W, vh), bg = base.getContext('2d');
-      paintLandscape(bg, realm, vh, { dock: false, vignette: false });
+      paintLandscape(bg, vr, vh, { dock: false, vignette: false, spot: spot });
       const leftW = Math.min(ox, W);
       if (leftW > 0) {
         g.save(); g.translate(ox, 0); g.scale(-1, 1);
@@ -1850,12 +1957,12 @@
         g.drawImage(base, W - rightW, 0, rightW, vh, 0, 0, rightW, vh);
         g.restore();
       }
-      drawDock(g, realm, P, ox, 0, vh);
+      drawDock(g, vr, P, ox, 0, vh);
       drawVignette(g, vw, vh);
       return c;
     }
     const c = makeCanvas(vw, vh), g = c.getContext('2d');
-    paintLandscape(g, realm, vh, { dock: true, dockDx: 0, dockDy: 0, vignette: true });
+    paintLandscape(g, vr, vh, { dock: true, dockDx: 0, dockDy: 0, vignette: true, spot: spot });
     return c;
   }
 
@@ -1896,8 +2003,9 @@
   }
   function bgCacheKey(realm, opts) {
     if (!opts) return realm.id;
-    if (opts.portrait) return realm.id + '|p' + opts.w + 'x' + opts.h + 'h' + opts.horizon;
-    return realm.id + '|l' + opts.w + 'x' + opts.h + 'o' + (opts.sceneOX || 0);
+    const spot = opts.spot ? 1 : 0;
+    if (opts.portrait) return realm.id + '|p' + opts.w + 'x' + opts.h + 'h' + opts.horizon + 's' + spot;
+    return realm.id + '|l' + opts.w + 'x' + opts.h + 'o' + (opts.sceneOX || 0) + 's' + spot;
   }
   function getBackgroundCanvas(realm, opts) {
     const key = bgCacheKey(realm, opts);

@@ -1,8 +1,9 @@
 -- ---------------------------------------------------------------------------
 -- Angler's Atlas — optional cloud save sync (Supabase)
 -- Run this in the Supabase SQL editor (or `supabase db push`) once.
--- The table is separate from Raidbound TCG's `user_saves`, so both games can
--- share the same Supabase project and auth accounts without overwriting saves.
+-- The table is separate from Raidbound TCG's `user_saves`, so all games can
+-- share the "Wrexial Game Cloud" Supabase project and auth accounts without
+-- overwriting each other's saves.
 -- ---------------------------------------------------------------------------
 
 create table if not exists public.anglers_atlas_saves (

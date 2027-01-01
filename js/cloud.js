@@ -3,8 +3,9 @@
    Local-first: localStorage stays the primary save offline. When configured
    and signed in, saves sync to the `anglers_atlas_saves` Postgres table
    (RLS-protected, one row per auth user). Zero dependencies, classic script.
-   Uses the same Supabase project + Auth accounts as Raidbound TCG, with a
-   separate table so the two games' saves never collide.
+   Uses the shared "Wrexial Game Cloud" Supabase project + Auth accounts
+   (originally created for Raidbound TCG), with a separate table so each
+   game's saves never collide.
    ============================================================ */
 (function () {
   'use strict';
