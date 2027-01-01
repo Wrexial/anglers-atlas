@@ -103,7 +103,7 @@ const CHROME_CANDIDATES = [
     items.forEach(it => { (by[it.level] = by[it.level] || []).push(it.name); });
     const bad = [];
     for (let lv = 2; lv <= 42; lv++) if (!by[lv] || by[lv].length !== 1) bad.push(lv + ':' + (by[lv] ? by[lv].length : 0));
-    return { count: items.length, bad, lv2: by[2] || [], lv3: by[3] || [], lv4: by[4] || [], lv10: by[10] || [], lv17: by[17] || [] };
+    return { count: items.length, bad, lv2: by[2] || [], lv3: by[3] || [], lv4: by[4] || [], lv10: by[10] || [], lv12: by[12] || [], lv17: by[17] || [] };
   });
   if (!(pacingEarly.level === 1 && pacingEarly.xpNeed1 === 140 && pacingEarly.xpNeed2 === 160 &&
     pacingEarly.xpNeed3 === 220 && pacingEarly.xpNeed4 === 280 && pacingEarly.xpNeed5 === 320 &&
@@ -118,7 +118,8 @@ const CHROME_CANDIDATES = [
     scheduleInfo.lv3.length === 1 && /Coralwake/.test(scheduleInfo.lv3[0]) &&
     scheduleInfo.lv4.length === 1 && /Journal/.test(scheduleInfo.lv4[0]) &&
     scheduleInfo.lv10.length === 1 && /Inn Orders/.test(scheduleInfo.lv10[0]) &&
-    scheduleInfo.lv17.length === 1 && /Time & weather/.test(scheduleInfo.lv17[0]))) {
+    scheduleInfo.lv12.length === 1 && /Time & weather/.test(scheduleInfo.lv12[0]) &&
+    scheduleInfo.lv17.length === 1 && /Fishing Spots/.test(scheduleInfo.lv17[0]))) {
     throw new Error('EARLY PACING FAILED: ' + JSON.stringify({ pacingEarly, shopEarly, scheduleInfo }));
   }
 
@@ -934,6 +935,45 @@ const CHROME_CANDIDATES = [
   await closeAllModals();
   const seasonInfo = await page.evaluate(() => ({ season: window.AA.season.split('|')[0], value: window.AA.season }));
 
+  // environment conditions: weather/time/season prefs now give odds + XP and seasons cycle in-game
+  const condInfo = await page.evaluate(() => {
+    const AA = window.AA, G = window.GAME_DATA;
+    const list = G.SPECIES_BY_REALM[AA.state.realm] || [];
+    const sp = list.find(s => s.tier >= 1 && s.tier <= 2) || list.find(s => s.tier >= 1);
+    const prefs = AA.speciesPrefs(sp.id);
+    const todIds = ['dawn', 'day', 'dusk', 'night'];
+    const saved = { weatherIdx: AA.state.weatherIdx, seasonOffset: AA.state.seasonOffset, dayCount: AA.state.dayCount };
+    AA.state.weatherIdx = prefs.weather;
+    AA.state.seasonOffset = prefs.season;
+    AA.state.dayCount = 0;
+    AA.setTimePhase(todIds[prefs.tod]);
+    return { spId: sp.id, prefs, saved };
+  });
+  await page.evaluate(id => window.AA.debugFight(id), condInfo.spId);
+  await new Promise(r => setTimeout(r, 150));
+  await page.evaluate(() => window.AA.winFight());
+  await until(() => window.AA.mode === 'result', 2500);
+  const condCatch = await page.evaluate(() => ({
+    cond: window.AA.catchCond,
+    chips: Array.from(document.querySelectorAll('.cond-chip')).map(el => el.textContent),
+    now: (document.querySelector('.cond-now') || {}).textContent || ''
+  }));
+  await page.evaluate(() => window.AA.closeModal());
+  await new Promise(r => setTimeout(r, 150));
+  await closeAllModals();
+  const seasonCycle = await page.evaluate(() => {
+    const AA = window.AA;
+    const before = AA.season.split('|')[0];
+    AA.state.dayCount = 3;
+    const after = AA.season.split('|')[0];
+    AA.state.dayCount = 0;
+    return { before, after };
+  });
+  await page.evaluate(saved => {
+    const st = window.AA.state;
+    st.weatherIdx = saved.weatherIdx; st.seasonOffset = saved.seasonOffset; st.dayCount = saved.dayCount;
+  }, condInfo.saved);
+
   if (!(lureWait.trawling > 0 && lureHeat > 0.3 && trawlInfo.hasBonus && trawlInfo.text &&
     iceInfo.spot === 2 && iceInfo.iceT > 0 && iceInfo.mode === 'wait' &&
     journalExtras.orders >= 1 && journalExtras.rumors >= 1 && journalExtras.derbyBanner && orderClaimed &&
@@ -949,10 +989,14 @@ const CHROME_CANDIDATES = [
     autoCatch.mode !== 'result' && !/sheet-result/.test(autoCatch.modal) && autoCatch.coins > autoCoinsBefore &&
     autoCatch.masteryXp > 0 && /Mastery/.test(autoCatch.nextUnlock) &&
     autoCatch.pity && typeof autoCatch.pity.mythic === 'number' && typeof autoCatch.pity.shadow === 'number' &&
-    /^(winter|spring|summer|autumn)$/.test(seasonInfo.season))) {
-    throw new Error('EXTRAS FAILED: ' + JSON.stringify({ lureWait, lureHeat, trawlInfo, iceInfo, journalExtras, order, orderClaimed, derbyStart, derbyMid, derbyEnd, boardInfo, trapSet, trapReady, trapResult, roeGain, roeInfo, coinsBeforeRoe, shopExtras, cookInfo, claimAllReady, claimAllDone, derbyReplay, settingsExtra, autoCoinsBefore, autoCatch, seasonInfo }));
+    /^(winter|spring|summer|autumn)$/.test(seasonInfo.season) &&
+    condCatch.cond && condCatch.cond.tod && condCatch.cond.wx && condCatch.cond.season &&
+    condCatch.chips.length >= 3 && condCatch.chips.some(t => /best time/.test(t)) &&
+    condCatch.chips.some(t => /best weather/.test(t)) && condCatch.chips.some(t => /best season/.test(t)) &&
+    seasonCycle.before !== seasonCycle.after)) {
+    throw new Error('EXTRAS FAILED: ' + JSON.stringify({ lureWait, lureHeat, trawlInfo, iceInfo, journalExtras, order, orderClaimed, derbyStart, derbyMid, derbyEnd, boardInfo, trapSet, trapReady, trapResult, roeGain, roeInfo, coinsBeforeRoe, shopExtras, cookInfo, claimAllReady, claimAllDone, derbyReplay, settingsExtra, autoCoinsBefore, autoCatch, seasonInfo, condCatch, seasonCycle }));
   }
-  console.log('EXTRAS:', JSON.stringify({ lure: { wait: lureWait, heat: lureHeat, trawl: trawlInfo }, ice: iceInfo, journal: journalExtras, orderClaimed, derby: { start: derbyStart, mid: derbyMid, end: derbyEnd }, board: boardInfo, trap: { set: trapSet, ready: trapReady, result: trapResult }, roe: { gain: roeGain, info: roeInfo }, shop: { extras: shopExtras, cook: cookInfo }, claimAll: { ready: claimAllReady, done: claimAllDone }, derbyReplay, settings: settingsExtra, autoCatch, season: seasonInfo }));
+  console.log('EXTRAS:', JSON.stringify({ lure: { wait: lureWait, heat: lureHeat, trawl: trawlInfo }, ice: iceInfo, journal: journalExtras, orderClaimed, derby: { start: derbyStart, mid: derbyMid, end: derbyEnd }, board: boardInfo, trap: { set: trapSet, ready: trapReady, result: trapResult }, roe: { gain: roeGain, info: roeInfo }, shop: { extras: shopExtras, cook: cookInfo }, claimAll: { ready: claimAllReady, done: claimAllDone }, derbyReplay, settings: settingsExtra, autoCatch, season: seasonInfo, cond: condCatch, seasonCycle }));
   await closeAllModals();
 
   // --- atlas lore selection + zone travel animation ---
