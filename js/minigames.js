@@ -60,7 +60,7 @@
     this.view = new Container();
     this.g = new Graphics();
     this.view.addChild(this.g);
-    this.prompt = mkText('CLICK / SPACE when the ring meets the circle', 12, COL.dim, 'normal', 256, 176);
+    this.prompt = mkText('TAP / CLICK / SPACE when the ring meets the circle', 12, COL.dim, 'normal', 256, 176);
     this.view.addChild(this.prompt);
     this.feedback = mkText('', 16, COL.gold, 'bold', 256, 142);
     this.view.addChild(this.feedback);
@@ -138,11 +138,15 @@
     this.view = new Container();
     this.g = new Graphics();
     this.view.addChild(this.g);
-    this.label = mkText('MASH  —  SPACE / CLICK', 15, COL.green, 'bold', 256, 20);
+    this.label = mkText('MASH  —  TAP / CLICK / SPACE', 15, COL.green, 'bold', 256, 18);
     this.view.addChild(this.label);
-    this.hint = mkText('Haul it in — but HOLD STILL while it thrashes', 12, COL.dim, 'normal', 256, 152);
+    this.haulLabel = mkText('HAUL', 9, COL.dim, 'bold', 58, 42);
+    this.haulLabel.anchor.set(0, 0.5); this.view.addChild(this.haulLabel);
+    this.strainLabel = mkText('LINE STRAIN — FULL = SNAP', 9, COL.dim, 'bold', 58, 95);
+    this.strainLabel.anchor.set(0, 0.5); this.view.addChild(this.strainLabel);
+    this.hint = mkText('Haul it in — but HOLD STILL while it thrashes', 12, COL.dim, 'normal', 256, 150);
     this.view.addChild(this.hint);
-    this.timer = mkText('', 11, COL.dim, 'normal', 256, 172);
+    this.timer = mkText('', 11, COL.dim, 'normal', 256, 170);
     this.view.addChild(this.timer);
   }
   MashMini.prototype.calmDur = function () {
@@ -192,7 +196,7 @@
   MashMini.prototype.draw = function () {
     const g = this.g; g.clear();
     const x = 56, w = 400;
-    let label = 'MASH  —  SPACE / CLICK', col = COL.green;
+    let label = 'MASH  —  TAP / CLICK / SPACE', col = COL.green;
     if (this.finished && !this.won && this.snap >= 0.999) { label = 'SNAP! THE LINE BROKE'; col = COL.red; }
     else if (this.phase === 'warn') { label = 'IT IS ABOUT TO THRASH...'; col = COL.gold; }
     else if (this.phase === 'thrash') { label = 'THRASHING — HOLD STILL!'; col = COL.red; }
@@ -205,10 +209,11 @@
     g.circle(mx, 66, 8).fill({ color: COL.gold, alpha: 0.9 });
     g.circle(mx, 66, 12).stroke({ width: 2, color: COL.gold, alpha: 0.4 + this.pulse * 0.5 });
 
-    // snap meter
+    // line-strain (snap) meter
     drawBar(g, x, 104, w, 12, this.snap, COL.red, COL.panel);
     if (this.phase === 'thrash') {
-      g.roundRect(0, 44, 512, 44, 12).stroke({ width: 2, color: COL.red, alpha: 0.4 + Math.sin(this.time * 22) * 0.25 });
+      g.roundRect(0, 46, 512, 40, 12).stroke({ width: 2, color: COL.red, alpha: 0.4 + Math.sin(this.time * 22) * 0.25 });
+      g.roundRect(x - 4, 98, w + 8, 24, 12).stroke({ width: 1.5, color: COL.red, alpha: 0.5 + Math.sin(this.time * 22) * 0.3 });
     }
     this.timer.text = 'Bite window ' + Math.max(0, this.limit - this.time).toFixed(0) + 's';
   };
@@ -232,7 +237,7 @@
     this.fish.anchor.set(0.5);
     this.fish.scale.set(0.21);
     this.view.addChild(this.fish);
-    this.hint = mkText('MOVE MOUSE to keep the fish inside the glowing zone', 12, COL.dim, 'normal', 256, 166);
+    this.hint = mkText('MOVE / DRAG to keep the fish inside the glowing zone', 12, COL.dim, 'normal', 256, 166);
     this.view.addChild(this.hint);
   }
   BarMini.prototype.update = function (dt) {
@@ -300,7 +305,7 @@
     this.view.addChild(this.label);
     this.status = mkText('', 14, COL.gold, 'bold', 256, 116);
     this.view.addChild(this.status);
-    this.hint = mkText('SPACE / HOLD MOUSE   •   red zone = SNAP', 11, COL.dim, 'normal', 256, 172);
+    this.hint = mkText('HOLD MOUSE / TOUCH (or SPACE)   •   red zone = SNAP', 11, COL.dim, 'normal', 256, 172);
     this.view.addChild(this.hint);
   }
   TensionMini.prototype.update = function (dt) {
@@ -542,7 +547,7 @@
     this.view = new Container();
     this.g = new Graphics();
     this.view.addChild(this.g);
-    this.hint = mkText('MOVE MOUSE to ride the glowing bead along the current', 12, COL.dim, 'normal', 256, 174);
+    this.hint = mkText('MOVE / DRAG to ride the glowing bead along the current', 12, COL.dim, 'normal', 256, 174);
     this.view.addChild(this.hint);
   }
   TraceMini.prototype.path = function (s, time) {

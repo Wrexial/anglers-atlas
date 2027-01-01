@@ -70,7 +70,7 @@
   const canvasEl = document.getElementById('game');
   const app = new PIXI.Application();
 
-  const BOX = { x: 360, y: 428, w: 560, h: 272 };
+  const BOX = { x: 360, y: 428, w: 560, h: 250 };
   const INNER = { x: BOX.x + 24, y: BOX.y + 50, w: 512, h: 188 };
   const X_DIV1 = 250 + 0.34 * 850, X_DIV2 = 250 + 0.67 * 850;
   const HAND = { x: 214, y: 512 };
@@ -441,12 +441,8 @@
     g.roundRect(BOX.x, BOX.y, BOX.w, BOX.h, 18).fill({ color: 0x0a1220, alpha: 0.9 });
     g.roundRect(BOX.x, BOX.y, BOX.w, BOX.h, 18).stroke({ width: 2, color: 0x7fe8ff, alpha: 0.45 });
     g.roundRect(INNER.x - 8, INNER.y - 6, INNER.w + 16, INNER.h + 12, 12).fill({ color: 0x060c16, alpha: 0.55 });
-    // progress bar
-    const px = BOX.x + 24, py = BOX.y + BOX.h - 30, pw = 512, ph = 10;
-    g.roundRect(px, py, pw, ph, ph / 2).fill({ color: 0x101a2a, alpha: 0.95 });
-    const p = clamp(mini.progress || 0, 0, 1);
-    if (p > 0.004) g.roundRect(px, py, Math.max(ph, pw * p), ph, ph / 2).fill({ color: 0x7fe8ff, alpha: 0.95 });
-    g.roundRect(px, py, pw, ph, ph / 2).stroke({ width: 1.5, color: 0x7fe8ff, alpha: 0.5 });
+    // NOTE: no shared progress bar here anymore — each minigame draws its own
+    // progress indicator inside INNER (showing it twice was redundant).
   }
 
   function cleanupFight() {
@@ -1134,6 +1130,7 @@
   /* ------------------------------------------------------------
      SCALE THE 1280x720 STAGE TO FIT THE WINDOW
      ------------------------------------------------------------ */
+  let renderRes = 0;
   function fitStage() {
     // Use the layout viewport (documentElement.clientWidth/Height) rather than
     // window.innerWidth/Height: on mobile, a fixed-size stage can make innerWidth
@@ -1143,9 +1140,21 @@
     const vh = (de && de.clientHeight) || window.innerHeight;
     const s = Math.min(vw / W, vh / H);
     stageEl.style.transform = `translate(-50%, -50%) scale(${s})`;
+    // Render the Pixi canvas at the real displayed pixel density, so the bitmap
+    // maps ~1:1 onto device pixels instead of being upscaled from 1280x720.
+    // (CSS size stays 1280x720 via #game width/height; only the backing store changes.)
+    const renderer = app && app.renderer;
+    if (renderer && typeof renderer.resize === 'function' && renderer.gl) {
+      const res = Math.max(1, Math.min(3, s * (window.devicePixelRatio || 1)));
+      if (Math.abs(res - renderRes) > 0.01) {
+        renderRes = res;
+        try { renderer.resize(W, H, res); } catch (e) { /* ignore */ }
+      }
+    }
   }
   window.addEventListener('resize', fitStage);
   window.addEventListener('orientationchange', () => setTimeout(fitStage, 80));
+  window.addEventListener('focus', fitStage);
   if (window.visualViewport) window.visualViewport.addEventListener('resize', fitStage);
 
   /* ------------------------------------------------------------
@@ -1159,8 +1168,8 @@
       width: W, height: H,
       background: 0x05070d,
       antialias: true,
-      resolution: Math.min(2, window.devicePixelRatio || 1),
-      autoDensity: true
+      resolution: 1,
+      autoDensity: false
     });
     const stage = app.stage;
 

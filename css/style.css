@@ -25,7 +25,7 @@ html, body {
   box-shadow: 0 30px 90px rgba(0, 0, 0, .75), 0 0 0 1px rgba(127, 232, 255, .08);
 }
 
-#game { position: absolute; left: 0; top: 0; display: block; touch-action: none; -webkit-user-drag: none; }
+#game { position: absolute; left: 0; top: 0; display: block; width: 1280px; height: 720px; touch-action: none; -webkit-user-drag: none; }
 button, .chip, .tab, .fish-card, .realm-card { -webkit-tap-highlight-color: transparent; }
 
 #hud { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
