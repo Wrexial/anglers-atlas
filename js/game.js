@@ -43,6 +43,7 @@
     favourite: null, postcards: [], log: [], tankDecor: 'plants', tutorial: 0,
     traps: [], ordersDate: '', orders: [], derby: { date: '', bestScore: 0, bestFish: 0, plays: 0 },
     tankRoe: 0, styleSkill: 'balanced', lastSeason: '', lastFestival: '',
+    dayCount: 0, seasonOffset: null,
     masteryLevel: 0, masteryXp: 0, pity: { mythic: 0, shadow: 0 },
     settings: { reducedMotion: false, largeText: false, highContrast: false, volMaster: 0.9, volMusic: 0.5, volSfx: 0.8, resultChoice: 'ask', autoSellCommon: false, fastMode: false }
   };
@@ -104,6 +105,9 @@
     if (typeof merged.dayT !== 'number' || !isFinite(merged.dayT)) merged.dayT = 0.30;
     merged.dayT = ((merged.dayT % 1) + 1) % 1;
     if (typeof merged.weatherIdx !== 'number' || merged.weatherIdx < 0) merged.weatherIdx = 0;
+    merged.dayCount = Math.max(0, Math.floor(Number(s.dayCount) || 0));
+    if (typeof s.seasonOffset === 'number' && isFinite(s.seasonOffset)) merged.seasonOffset = ((Math.floor(s.seasonOffset) % 4) + 4) % 4;
+    else { const mo = new Date().getMonth(); merged.seasonOffset = (mo === 11 || mo <= 1) ? 0 : mo <= 4 ? 1 : mo <= 7 ? 2 : 3; }
     if (['plants', 'ruins', 'lanterns'].indexOf(merged.tankDecor) < 0) merged.tankDecor = 'plants';
     if (typeof merged.tutorial !== 'number' || !isFinite(merged.tutorial) || merged.tutorial < 0) merged.tutorial = Object.keys(merged.comp || {}).length ? 99 : 0;
     if (typeof merged.rod !== 'number' || merged.rod < 0 || merged.rod >= RODS.length) merged.rod = 0;
@@ -172,10 +176,10 @@
     { id: 'creel', level: 6, name: 'Creel, Keep/Release & Postcards', desc: 'Keep a catch (up to 24) instead of selling, release it for bonus XP, or save a postcard to your album.', where: 'Catch result screen → Keep / Release / Postcard; Journal → Creel & Postcards.' },
     { id: 'log', level: 6, name: 'Fishing Log tab', show: false },
     { id: 'orders', level: 10, name: 'Inn Orders', desc: 'Daily catch orders from the inn — land the requested fish to claim bonus coins and XP.', where: 'Journal → Goals → Inn Orders.' },
-    { id: 'spots', level: 12, name: 'Fishing Spots', desc: 'Each realm has two spots: the calm dock and a wild spot with rarer, harder fish.', where: 'SPOT chip in the top bar — click to switch spots.' },
+    { id: 'env', level: 12, name: 'Time & weather info', desc: 'Dawn, day, dusk and night plus each realm\'s weather shift what bites. Fish in their favourite time or weather bite more often and earn +12% XP.', where: 'Time & weather chip in the top bar — click it to rest until the next phase.' },
     { id: 'realmsTab', level: 12, name: 'Journal Realms tab', show: false },
-    { id: 'env', level: 17, name: 'Time & weather info', desc: 'Time of day and weather change which fish bite, how soon they bite and how hard they fight.', where: 'Time & weather chip in the top bar (hover for details).' },
-    { id: 'seasons', level: 20, name: 'Seasons & festival tides', desc: 'Seasons give every fish a favourite time of year; festival tides add rare-fish and XP bonuses.', where: 'Shown on the time & weather chip and in the Journal header.' },
+    { id: 'spots', level: 17, name: 'Fishing Spots', desc: 'Each realm has two spots: the calm dock and a wild spot with rarer, harder fish.', where: 'SPOT chip in the top bar — click to switch spots.' },
+    { id: 'seasons', level: 20, name: 'Seasons & festival tides', desc: 'Seasons turn every 3 in-game days. Every fish has a favourite season (+12% XP and more likely to bite), and festival tides add rare-fish and XP bonuses.', where: 'Time & weather chip, Compendium → Best season and Journal header.' },
     { id: 'tank', level: 21, name: 'Fish Tank', desc: 'A 6-fish aquarium where caught species swim. Decorate it and build a collection.', where: 'Tank button in the top bar.' },
     { id: 'upgrades', level: 23, name: 'Rod Upgrades', desc: 'Permanent rod mods: Tough Line, Keen Hook and Light Float.', where: 'Tackle Shop → Rod Upgrades.' },
     { id: 'techniques', level: 25, name: 'Rod Techniques', desc: 'Pick an angler stance — Balanced, Steady Reel, Snap Hook or Drift Cast — to trade ease, bite speed or rare odds.', where: 'Tackle Shop → Technique.' },
@@ -205,6 +209,8 @@
      ENVIRONMENT, SPOTS, MODS, QUESTS, ACHIEVEMENTS DATA
      ------------------------------------------------------------ */
   const DAY_LEN = 600; // seconds for a full dawn→day→dusk→night cycle (10 minutes)
+  const SEASON_DAYS = 3; // in-game days per season (30 minutes at DAY_LEN 600)
+  const COND_XP_BONUS = 12; // +% XP when a catch matches a favourite time, weather or season
   const TOD_PHASES = [
     { id: 'dawn', name: 'Dawn', icon: '◒', max: 0.18, tint: '#ffb98a', tintA: 0.10, biteMod: 1.08, desc: 'Soft pink light — early risers are feeding.' },
     { id: 'day', name: 'Day', icon: '☀', max: 0.48, tint: '#ffffff', tintA: 0, biteMod: 1.0, desc: 'Clear daylight — steady, reliable fishing.' },
@@ -334,6 +340,7 @@
     const beforeT = state.dayT || 0;
     state.dayT = (((state.dayT || 0) + dt / DAY_LEN) % 1 + 1) % 1;
     if (state.dayT < beforeT) {
+      state.dayCount = (state.dayCount | 0) + 1;
       const fish = tankList();
       if (unlocked('nursery') && fish.length) {
         let gain = 0;
@@ -384,7 +391,7 @@
     save(); updateHud();
   }
 
-  /* Calendar seasons + a rotating festival window (real local date). */
+  /* In-game seasons (advance every SEASON_DAYS in-game days) + a rotating festival window (real local date). */
   const SEASONS = [
     { id: 'winter', name: 'Winter', icon: '❄', months: [11, 0, 1], desc: 'Cold, clear water. Hoarfrost fish stir and bites are crisp.' },
     { id: 'spring', name: 'Spring', icon: '✿', months: [2, 3, 4], desc: 'Thaw and blossom. Young fish feed eagerly near the surface.' },
@@ -397,11 +404,11 @@
     { id: 'harvest', name: 'Harvest Tide', desc: 'Rich water and generous catches — extra XP for every landing.', rareMod: 1.1, biteMod: 1.05, xpMod: 1.25, range: [915, 1015] },
     { id: 'longnight', name: 'Long Night', desc: 'The dark water glows. Instead of a window, this tide wraps the new year.', rareMod: 1.15, biteMod: 1.05, xpMod: 1.15, range: [1210, 105], wrap: true }
   ];
-  function seasonInfo(now) {
-    const d = now ? new Date(now) : new Date();
-    const m = d.getMonth();
-    const s = SEASONS.find(x => x.months.includes(m)) || SEASONS[0];
-    return Object.assign({ idx: SEASONS.indexOf(s), month: m + 1, day: d.getDate() }, s);
+  function seasonInfo() {
+    const dayCount = state.dayCount | 0;
+    const idx = ((((state.seasonOffset | 0) + Math.floor(dayCount / SEASON_DAYS)) % SEASONS.length) + SEASONS.length) % SEASONS.length;
+    const s = SEASONS[idx];
+    return Object.assign({ idx: idx, day: (dayCount % SEASON_DAYS) + 1, daysLeft: SEASON_DAYS - (dayCount % SEASON_DAYS) }, s);
   }
   function currentFestival(now) {
     if (!unlocked('seasons')) return null;
@@ -417,6 +424,12 @@
   function speciesSeasonPref(sp) {
     if (!sp || sp.tier === 0) return -1;
     return Math.abs(Art.hashStr(sp.id + '-season')) % SEASONS.length;
+  }
+  function speciesWeatherPref(sp) {
+    if (!sp || sp.tier === 0) return -1;
+    const r = REALM_BY_ID[sp.realm];
+    const list = WEATHERS_BY_MOTIF[(r && r.motif) || 'pond'] || WEATHERS_BY_MOTIF.pond;
+    return Math.abs(Art.hashStr(sp.id + '-wx')) % list.length;
   }
   function activeStyleSkill() {
     if (!unlocked('techniques')) return STYLE_SKILLS[0];
@@ -707,7 +720,7 @@
     if (envIcon) envIcon.textContent = tod.icon;
     if (envVal) envVal.textContent = tod.name + ' · ' + weather.name;
     const season = seasonInfo(), fest = currentFestival();
-    if (envChip) envChip.title = (unlocked('seasons') ? `${season.name}: ${season.desc}  ` : '') + `${tod.name}: ${tod.desc}  ${weather.name}: ${weather.desc}` + (unlocked('seasons') && fest ? `  ${fest.name}: ${fest.desc}` : '');
+    if (envChip) envChip.title = (unlocked('seasons') ? `${season.name} (day ${season.day}/${SEASON_DAYS}): ${season.desc}  ` : '') + `${tod.name}: ${tod.desc}  ${weather.name}: ${weather.desc}` + (unlocked('seasons') && fest ? `  ${fest.name}: ${fest.desc}` : '') + (unlocked('env') ? '  Click to rest until the next phase.' : '');
     lastHudEnv = tod.id + '|' + weather.id;
     const muteBtn = document.getElementById('muteBtn');
     if (muteBtn) { muteBtn.textContent = state.muted ? '✕' : '♪'; muteBtn.classList.toggle('off', !!state.muted); }
@@ -1138,6 +1151,8 @@
       }
       const pref = speciesTimePref(sp);
       if (pref >= 0) w *= (pref === tod.idx ? 1.35 : 0.82);
+      const wxPref = speciesWeatherPref(sp);
+      if (wxPref >= 0) w *= (wxPref === wx.idx ? 1.3 : 0.84);
       const sPref = speciesSeasonPref(sp);
       if (seasonOn && sPref >= 0) w *= (sPref === season.idx ? 1.28 : 0.86);
       if (spot.idx >= 1 && sp.depth === 'deep') w *= 1.2;
@@ -1515,9 +1530,22 @@
     const e = state.comp[sp.id] || (state.comp[sp.id] = { count: 0, maxSize: 0, maxWeight: 0, bestQuality: -1, variants: {}, first: false });
     const isNew = !(e.count > 0);
     const newRecord = !isNew && size > e.maxSize;
+    const spot = currentSpot(), tod = todInfo(), wx = currentWeather();
+    const seasonOn = unlocked('seasons');
+    const seasonNow = seasonInfo(), festNow = currentFestival();
+    const todPref = speciesTimePref(sp), wxPref = speciesWeatherPref(sp), sPref = speciesSeasonPref(sp);
+    const cond = {
+      tod: todPref >= 0 && todPref === tod.idx,
+      wx: wxPref >= 0 && wxPref === wx.idx,
+      season: seasonOn && sPref >= 0 && sPref === seasonNow.idx,
+      fest: !!festNow
+    };
     let xp = Math.round(sp.xp * (1 + qIdx * 0.12) * (1 + r.luck * 0.35));
     if (isNew) xp += 80;
-    const festNow = currentFestival();
+    let condMult = 1;
+    for (const k of ['tod', 'wx', 'season']) if (cond[k]) condMult += COND_XP_BONUS / 100;
+    const condPct = Math.round((condMult - 1) * 100);
+    if (condMult > 1) xp = Math.round(xp * condMult);
     if (festNow) xp = Math.round(xp * (festNow.xpMod || 1));
 
     // new species hop straight into the Fish Tank while there is room
@@ -1531,7 +1559,6 @@
     if (qIdx > e.bestQuality) e.bestQuality = qIdx;
     e.variants[variant.id] = true;
 
-    const spot = currentSpot(), tod = todInfo(), wx = currentWeather();
     const baitUsed = state.bait;
     state.stats.catches++;
     addXp(xp);
@@ -1539,6 +1566,8 @@
       sp, size, weight, quality, variant, qIdx, vIdx, coins, xp, isNew, newRecord,
       bait: baitUsed, spotName: spot.name, spotIdx: spot.idx, todName: tod.name, todId: tod.id,
       weatherName: wx.name, weatherId: wx.id, weatherRain: wx.rain || 0,
+      seasonName: seasonOn ? seasonNow.name : '', festName: festNow ? festNow.name : '',
+      cond: cond, condPct: condPct,
       when: Date.now()
     };
 
@@ -1999,6 +2028,14 @@
     if (res.isNew) badges.push('<span class="badge new">NEW SPECIES</span>');
     if (res.newRecord) badges.push('<span class="badge rec">NEW RECORD</span>');
     if (varnt.id !== 'normal') badges.push(`<span class="badge var" style="color:${varnt.color};border-color:${varnt.color}66">${varnt.name.toUpperCase()}</span>`);
+    const cnd = res.cond || {};
+    const condChips = [];
+    if (cnd.tod) condChips.push(`<span class="cond-chip">${res.todName} — best time +${COND_XP_BONUS}% XP</span>`);
+    if (cnd.wx) condChips.push(`<span class="cond-chip">${res.weatherName} — best weather +${COND_XP_BONUS}% XP</span>`);
+    if (cnd.season) condChips.push(`<span class="cond-chip">${res.seasonName} — best season +${COND_XP_BONUS}% XP</span>`);
+    if (cnd.fest) condChips.push(`<span class="cond-chip fest">✦ ${res.festName || 'Festival tide'}</span>`);
+    const condNow = `${res.todName} · ${res.weatherName}${res.seasonName ? ' · ' + res.seasonName : ''}`;
+    const condHtml = `<div class="result-cond"><span class="cond-now">${condNow}</span>${condChips.length ? condChips.join('') : '<span class="cond-hint">No favourite-condition bonus on this catch</span>'}</div>`;
     const html = `<div class="result">
       <div class="badges">${badges.join('')}</div>
       <h2 style="color:${tier.color}">${sp.name}</h2>
@@ -2012,6 +2049,7 @@
         <div><span>XP</span><b class="cyan">+${fmt(res.xp)} XP</b></div>
         <div><span>Technique</span><b>${STYLES[styleForFight(sp)].name}${styleForFight(sp) !== sp.style ? ' (basics)' : ''}</b></div>
       </div>
+      ${condHtml}
       <p class="lore">${sp.desc}</p>
       ${res.extras && res.extras.length ? `<div class="trawl-bonus">⚓ Trawl bonus: ${res.extras.map(e => `${e.sp.name} (${fmt(e.coins)} c)`).join(' · ')}</div>` : ''}
       <div class="result-actions">
@@ -2189,6 +2227,9 @@
     const prefName = prefIdx >= 0 ? TOD_PHASES[prefIdx].name : 'Any time';
     const sPrefIdx = speciesSeasonPref(sp);
     const sPrefName = sPrefIdx >= 0 ? SEASONS[sPrefIdx].name : 'Any season';
+    const wxPrefIdx = speciesWeatherPref(sp);
+    const wxList = WEATHERS_BY_MOTIF[realmR.motif] || WEATHERS_BY_MOTIF.pond;
+    const wxPrefName = wxPrefIdx >= 0 && wxList[wxPrefIdx] ? wxList[wxPrefIdx].name : 'Any weather';
     const isFav = state.favourite === sp.id;
     const variantsFound = has ? VARIANTS.filter(v => v.id !== 'normal' && e.variants[v.id]).map(v => v.name).join(', ') : '';
     const detail = `<div class="detail">
@@ -2205,6 +2246,7 @@
         <div><span>Depth</span><b>${depth.name}</b></div>
         <div><span>Preferred bait</span><b><i class="dot" style="background:${bait.color}"></i>${bait.name}</b></div>
         <div><span>Best time</span><b>${prefName}</b></div>
+        <div><span>Best weather</span><b>${wxPrefName}</b></div>
         ${unlocked('seasons') ? `<div><span>Best season</span><b>${sPrefName}</b></div>` : ''}
         <div><span>Min level</span><b>Lv ${minLvl}+</b></div>
         <div><span>Technique</span><b>${st.name}${state.level < st.level ? ` (basics until Lv ${st.level})` : ''}</b></div>
@@ -2646,9 +2688,11 @@
       const r = REALM_BY_ID[sp.realm];
       const p = speciesTimePref(sp);
       const tm = p >= 0 ? TOD_PHASES[p].name : 'any hour';
-      const wxs = (WEATHERS_BY_MOTIF[r.motif] || []).map(w => w.name).join(' or ');
+      const wxs = (WEATHERS_BY_MOTIF[r.motif] || []).map(w => w.name);
+      const wp = speciesWeatherPref(sp);
+      const wName = wp >= 0 && wxs[wp] ? wxs[wp] : wxs.join(' or ');
       const depth = sp.depth === 'deep' ? 'Deep water' : sp.depth === 'mid' ? 'Midwater' : 'Shallows';
-      return `<div class="rumor-row"><b>${sp.name}</b><span>${r.name} · ${depth} · ${tm} · ${wxs}</span></div>`;
+      return `<div class="rumor-row"><b>${sp.name}</b><span>${r.name} · ${depth} · ${tm} · ${wName}</span></div>`;
     }).join('');
     return `<div class="journal-note">Rumor board — whispers for legends still uncaught (best time, water and weather).</div><div class="rumor-list">${lines}</div>`;
   }
@@ -3276,6 +3320,9 @@
         ${state.completed ? '<div class="set-row"><span>Atlas complete</span><button class="btn-mini" data-replay-endgame>Replay ending</button></div>' : ''}
         <div class="set-row"><span>Display</span><button class="btn-mini" data-fullscreen>Toggle fullscreen</button></div>
       </div>
+      <div class="set-group"><h4>Community</h4>
+        <div class="set-row"><span>Playtesting, feedback and update pings — join the Alias Games Discord.</span><a class="btn-mini" href="https://discord.gg/as4nU8eVaw" target="_blank" rel="noopener noreferrer">Join Discord →</a></div>
+      </div>
       <div class="set-group"><h4>Save data</h4>
         <div class="set-row"><span>Progress is stored locally in your browser.</span><span class="set-actions"><button class="btn-mini" data-export-save>Export save</button><label class="btn-mini file-btn">Import save<input type="file" id="importSave" accept=".json,application/json"></label><button class="btn-mini danger" data-reset-save>Reset save</button></span></div>
         <div class="set-row"><span>Cloud sync: <b>${cloudEsc(cloudStatusLabel())}</b>${cloud.user ? ' · ' + cloudEsc(cloud.user.email || cloud.user.id) : ''}</span><button class="btn-mini" data-open-cloud>Open Cloud Sync</button></div>
@@ -3686,6 +3733,7 @@
         <h3>Techniques</h3>
         <div class="help-styles">${styleRows}</div>
         <p class="help-foot">Everything is playable with mouse or touch alone — Song of the Catch has on-screen ◀ ▶ ● buttons, and the keyboard shortcuts (←/→ or A/D, SPACE) still work too. Coins buy rods, permanent bait unlocks, rod upgrades and crafted bait; progress saves automatically. Press ESC to close menus. Sound on/off is the ♪ button. The <b>Tank</b> is a quiet corner where your catches swim (with decorations), each result card can be saved as a postcard, and Settings has volume, accessibility, fullscreen and save import/export.</p>
+        <p class="help-community">Want to test new builds early and share feedback? <a class="discord-link" href="https://discord.gg/as4nU8eVaw" target="_blank" rel="noopener noreferrer">Join the Alias Games Discord →</a></p>
       </div>`;
   }
   function openHelp(lock) {
@@ -3701,6 +3749,7 @@
           <li>Win the short fishing minigame to land your catch.</li>
         </ol>
         <p class="welcome-note">More tools — Creel, spots, seasons, tank, derby and more — unlock a few at a time as you level up. Press <b>?</b> anytime for the full guide.</p>
+        <p class="welcome-community">Playtesting new builds? <a class="discord-link" href="https://discord.gg/as4nU8eVaw" target="_blank" rel="noopener noreferrer">Join the Alias Games Discord →</a></p>
         <button class="primary" data-close>Let's fish!</button>
       </div>`;
   }
@@ -4164,6 +4213,15 @@
         if (!state.muted) Sound.play('click');
       });
     }
+    const envChip = document.getElementById('envChip');
+    if (envChip) {
+      envChip.addEventListener('click', () => {
+        if (!unlocked('env') || transition || modalOpen) return;
+        if (mode !== 'idle' && mode !== 'after') { toast('Finish this cast before resting.', 'warn'); return; }
+        ensureAudio();
+        restToNextPhase();
+      });
+    }
     modalRoot.querySelector('.backdrop').addEventListener('click', () => {
       if (modalOpen && !modalLocked) closeModal();
     });
@@ -4357,6 +4415,20 @@
     get traps() { return state.traps.length; },
     get orders() { return state.orders.length; },
     get season() { const s = seasonInfo(), f = currentFestival(); return s.id + (f ? '|' + f.id : ''); },
+    get catchCond() { return pendingResult ? (pendingResult.cond || null) : null; },
+    speciesPrefs(spId) {
+      const sp = SPECIES_BY_ID[spId];
+      if (!sp) return null;
+      const tod = speciesTimePref(sp), wx = speciesWeatherPref(sp), season = speciesSeasonPref(sp);
+      const r = REALM_BY_ID[sp.realm];
+      const wlist = WEATHERS_BY_MOTIF[(r && r.motif) || 'pond'] || WEATHERS_BY_MOTIF.pond;
+      return {
+        tod: tod, weather: wx, season: season,
+        todName: tod >= 0 ? TOD_PHASES[tod].name : 'Any time',
+        weatherName: wx >= 0 && wlist[wx] ? wlist[wx].name : 'Any weather',
+        seasonName: season >= 0 ? SEASONS[season].name : 'Any season'
+      };
+    },
     unlockSchedule() {
       const items = [];
       for (const u of UNLOCK_DEFS) if (u.show !== false) items.push({ level: u.level, kind: 'system', name: u.name });

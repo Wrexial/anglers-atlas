@@ -91,6 +91,8 @@ button, .chip, .tab, .fish-card, .realm-card { -webkit-tap-highlight-color: tran
   backdrop-filter: blur(4px);
   font-size: 13px; color: #eaf6ff;
 }
+.chip.env:not(.unlock-hidden) { cursor: pointer; transition: border-color .12s, background .12s; }
+.chip.env:not(.unlock-hidden):hover { border-color: rgba(127, 232, 255, .55); background: rgba(127, 232, 255, .12); }
 .chip em { font-style: normal; font-size: 13px; color: #ffd166; }
 .chip:nth-child(2) em { color: #7fe8ff; }
 .chip b { font-weight: 700; letter-spacing: .5px; }
@@ -741,6 +743,11 @@ button.secondary:hover { color: #fff; border-color: rgba(127, 232, 255, .7); box
 .derby-sub { font-size: 14px; color: #cfe6f5; margin-bottom: 8px; }
 .derby-result .lore { margin: 12px 0 14px; }
 .trawl-bonus { font-size: 12px; font-weight: 700; color: #8ef0ff; padding: 7px 10px; margin: 8px 0; background: rgba(127, 232, 255, .08); border: 1px solid rgba(127, 232, 255, .28); border-radius: 9px; }
+.result-cond { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; justify-content: center; margin: 8px 0 2px; }
+.cond-now { font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: #8fa9c0; font-weight: 700; }
+.cond-chip { font-size: 10.5px; font-weight: 700; color: #7fe8ff; background: rgba(127, 232, 255, .09); border: 1px solid rgba(127, 232, 255, .3); border-radius: 999px; padding: 3px 8px; }
+.cond-chip.fest { color: #ffd166; background: rgba(255, 209, 102, .1); border-color: rgba(255, 209, 102, .36); }
+.cond-hint { font-size: 10.5px; color: #7f93aa; }
 .trap-box { margin-bottom: 10px; padding: 9px 11px; background: rgba(255, 255, 255, .025); border: 1px solid rgba(255, 255, 255, .07); border-radius: 12px; }
 .trap-list { display: flex; flex-direction: column; gap: 5px; margin-top: 7px; }
 .trap-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 9px; background: rgba(0, 0, 0, .18); border-radius: 8px; }
@@ -949,3 +956,10 @@ body.high-contrast .journal-note, body.high-contrast .si-desc, body.high-contras
 .portrait .sheet .help-foot { font-size: 13px; }
 .portrait .travel-name { font-size: 38px; }
 .portrait .travel-lore { font-size: 15px; }
+
+/* Discord community invite */
+.help-community { margin: 12px 0 0; font-size: 12px; color: #9fb8cf; }
+.welcome-community { margin: 10px 0 0; font-size: 11.5px; color: #9fb8cf; }
+.discord-link { color: #7fe8ff; font-weight: 700; text-decoration: none; border-bottom: 1px dotted rgba(127, 232, 255, .6); }
+.discord-link:hover { color: #ffffff; border-bottom-color: #ffffff; }
+a.btn-mini { text-decoration: none; display: inline-flex; align-items: center; }
