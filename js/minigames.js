@@ -409,15 +409,17 @@
     this.t = 0; this.gap = 0.45;
     this.flash = 0; this.flashCol = COL.gold;
     this.progress = 0; this.finished = false; this.won = false;
-    this.cx = 256; this.cy = 86;
+    this.cx = 256; this.cy = 76;
     this.glyphs = ['\u25C0', '\u25B6', '\u25CF'];
 
     this.view = new Container();
     this.g = new Graphics();
     this.view.addChild(this.g);
-    this.glyph = mkText('\u25CF', 34, COL.gold, 'bold', this.cx, this.cy);
+    this.glyph = mkText('\u25CF', 30, COL.gold, 'bold', this.cx, this.cy);
     this.view.addChild(this.glyph);
-    this.counter = mkText('', 12, COL.dim, 'bold', 480, 14);
+    // top strip: beat pips (centre), misses (left), beat counter (right)
+    this.counter = mkText('', 11, COL.dim, 'bold', 492, 11);
+    this.counter.anchor.set(1, 0.5);
     this.view.addChild(this.counter);
     // on-screen buttons so touch / mouse-only players can play too
     this.btnFlash = [0, 0, 0];
@@ -486,11 +488,24 @@
   RhythmMini.prototype.draw = function () {
     const g = this.g; g.clear();
     const cx = this.cx, cy = this.cy;
-    g.circle(cx, cy, 78).fill({ color: COL.cyan, alpha: 0.045 });
-    g.circle(cx, cy, 34).stroke({ width: 3, color: COL.cyan, alpha: 0.95 });
-    g.circle(cx, cy, 41).stroke({ width: 1.5, color: COL.cyan, alpha: 0.25 });
+    // top strip: beat pips (centre), misses (left), beat counter (right)
+    for (let i = 0; i < this.N; i++) {
+      const px = cx - (this.N - 1) * 8.5 + i * 17;
+      let col = 0x26374d;
+      if (i < this.results.length) col = this.results[i] === 'hit' ? COL.green : COL.red;
+      else if (i === this.idx) col = COL.gold;
+      const pending = i >= this.results.length && i !== this.idx;
+      g.circle(px, 11, i === this.idx ? 4.5 : 3.5).fill({ color: col, alpha: pending ? 0.75 : 1 });
+    }
+    for (let i = 0; i < this.maxMiss; i++) {
+      g.circle(22 + i * 12, 11, 3.5).fill({ color: i < this.misses ? COL.red : 0x26374d });
+    }
+    // core: target circle + shrinking ring (outer radius 56, clear of the top strip and buttons)
+    g.circle(cx, cy, 68).fill({ color: COL.cyan, alpha: 0.035 });
+    g.circle(cx, cy, 30).stroke({ width: 3, color: COL.cyan, alpha: 0.95 });
+    g.circle(cx, cy, 37).stroke({ width: 1.5, color: COL.cyan, alpha: 0.22 });
     if (this.idx < this.beats.length) {
-      const r = Math.max(10, 34 + 52 * (1 - this.t / this.TT));
+      const r = Math.max(8, 30 + 26 * (1 - this.t / this.TT));
       g.circle(cx, cy, r).stroke({ width: 4.5, color: COL.gold, alpha: 0.95 });
       g.circle(cx, cy, r).stroke({ width: 9, color: COL.gold, alpha: 0.15 });
       const k = this.beats[this.idx];
@@ -499,16 +514,6 @@
       this.glyph.alpha = this.gap > 0 ? 0.3 : 1;
     } else {
       this.glyph.text = '';
-    }
-    for (let i = 0; i < this.N; i++) {
-      const px = cx - (this.N - 1) * 9 + i * 18;
-      let col = 0x26374d;
-      if (i < this.results.length) col = this.results[i] === 'hit' ? COL.green : COL.red;
-      else if (i === this.idx) col = COL.gold;
-      g.circle(px, 106, i === this.idx ? 5 : 4).fill({ color: col });
-    }
-    for (let i = 0; i < this.maxMiss; i++) {
-      g.circle(22 + i * 14, 14, 4).fill({ color: i < this.misses ? COL.red : 0x26374d });
     }
     // on-screen buttons: ◀ ▶ ● (mouse or touch), with keyboard hints
     for (let i = 0; i < 3; i++) {
@@ -524,10 +529,9 @@
       this.btnLabels[i].style.fill = hex(expected ? lane : COL.dim);
     }
     if (this.flash > 0) {
-      g.circle(cx, cy, 34 + 12 * (1 - this.flash)).stroke({ width: 5, color: this.flashCol, alpha: this.flash * 0.6 });
+      g.circle(cx, cy, 30 + 10 * (1 - this.flash)).stroke({ width: 5, color: this.flashCol, alpha: this.flash * 0.6 });
     }
     this.counter.text = 'BEAT ' + Math.min(this.idx + 1, this.N) + ' / ' + this.N;
-    this.counter.position.set(468, 14);
   };
 
   /* ==========================================================
