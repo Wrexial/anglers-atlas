@@ -16,7 +16,7 @@
   // Minigame styles. level = angler level required for the style to appear.
   const STYLES = {
     tap:     { id: 'tap',     name: 'Snap Strike',    level: 1,  blurb: 'Click when the shrinking ring meets the core.' },
-    mash:    { id: 'mash',    name: 'The Haul',       level: 1,  blurb: 'Mash to haul it in — hold still when it thrashes.' },
+    mash:    { id: 'mash',    name: 'The Haul',       level: 1,  blurb: 'Mash to haul it in — stop when it thrashes, or the red line-strain bar fills and snaps.' },
     bar:     { id: 'bar',     name: 'Starweave Bar',  level: 2,  blurb: 'Keep the fish inside your glowing zone.' },
     tension: { id: 'tension', name: 'Line Tension',   level: 4,  blurb: 'Hold to reel inside the green band. Snap and it is gone.' },
     rhythm:  { id: 'rhythm',  name: 'Song of the Catch', level: 6, blurb: 'Tap the matching button (or press ← / → / SPACE) as the ring closes on the core.' },

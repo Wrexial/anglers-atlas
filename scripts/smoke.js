@@ -134,6 +134,16 @@ const CHROME_CANDIDATES = [
       }
       out.rhythmKeyboard = { won: m.won, finished: m.finished, steps };
     } catch (e) { out.rhythmKeyboard = { error: e.stack || String(e) }; }
+    // mashing during a thrash must fill the red bar and break the line
+    try {
+      const sp = D.SPECIES_BY_ID[spFor.mash];
+      const m = window.Minigames.create('mash', { d: 1.0, tier: 1, sp });
+      let guard = 0;
+      while (m.phase !== 'thrash' && guard++ < 2000) m.update(0.016);
+      let presses = 0;
+      while (!m.finished && presses < 12) { m.pointer('down', 256, 90); presses++; }
+      out.mashSnap = { finished: m.finished, won: m.won, presses, snap: +(+m.snap).toFixed(2), progress: +(+m.progress).toFixed(2) };
+    } catch (e) { out.mashSnap = { error: e.stack || String(e) }; }
     // random-input robustness: must never throw or hang
     try {
       for (const style of ['tap', 'mash', 'bar', 'tension', 'rhythm', 'trace', 'duel']) {

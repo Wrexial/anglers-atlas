@@ -163,19 +163,28 @@
     }
     if (this.phase === 'thrash') this.haul = Math.max(0, this.haul - dt * 0.10);
     else this.haul = Math.max(0, this.haul - dt * 0.035);
-    this.snap = Math.max(0, this.snap - dt * 0.10);
+    // Check thresholds BEFORE decaying the snap meter, otherwise a full red bar
+    // ticks back to 0.998 and never breaks the line.
     if (this.haul >= 0.999) { this.haul = 1; finish(this, true); }
-    else if (this.snap >= 1) { this.snap = 1; finish(this, false); }
+    else if (this.snap >= 0.999) { this.snap = 1; Sound.play('snap'); finish(this, false); }
     else if (this.time >= this.limit) finish(this, false);
+    if (!this.finished) this.snap = Math.max(0, this.snap - dt * 0.10);
     this.progress = clamp(this.haul, 0, 1);
     this.draw();
   };
   MashMini.prototype.press = function () {
     if (this.finished) return;
-    if (this.phase === 'thrash') { this.snap = Math.min(1, this.snap + 0.24); this.pulse = 1; Sound.play('miss'); }
-    else {
+    if (this.phase === 'thrash') {
+      this.snap = Math.min(1, this.snap + 0.24); this.pulse = 1;
+      if (this.snap >= 0.999) {
+        this.snap = 1; this.progress = clamp(this.haul, 0, 1);
+        Sound.play('snap'); finish(this, false); this.draw();
+      } else {
+        Sound.play('miss');
+      }
+    } else {
       this.haul = Math.min(1, this.haul + this.pressGain); this.pulse = 1; Sound.play('reel');
-      if (this.haul >= 1) { this.progress = 1; finish(this, true); this.draw(); }
+      if (this.haul >= 0.999) { this.haul = 1; this.progress = 1; finish(this, true); this.draw(); }
     }
   };
   MashMini.prototype.pointer = function (type) { if (type === 'down') this.press(); };
@@ -184,8 +193,9 @@
     const g = this.g; g.clear();
     const x = 56, w = 400;
     let label = 'MASH  —  SPACE / CLICK', col = COL.green;
-    if (this.phase === 'warn') { label = 'IT IS ABOUT TO THRASH...'; col = COL.gold; }
-    if (this.phase === 'thrash') { label = 'THRASHING — HOLD STILL!'; col = COL.red; }
+    if (this.finished && !this.won && this.snap >= 0.999) { label = 'SNAP! THE LINE BROKE'; col = COL.red; }
+    else if (this.phase === 'warn') { label = 'IT IS ABOUT TO THRASH...'; col = COL.gold; }
+    else if (this.phase === 'thrash') { label = 'THRASHING — HOLD STILL!'; col = COL.red; }
     this.label.text = label;
     this.label.style.fill = hex(col);
 
