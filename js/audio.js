@@ -183,6 +183,15 @@
     },
     unlock() {
       seq([660, 880, 1320], { gap: 0.08, type: 'triangle', dur: 0.25, vol: 0.14 });
+    },
+    travel() {
+      noise({ dur: 1.05, vol: 0.15, filter: 'bandpass', freq: 240, freqTo: 2600, q: 1.2 });
+      seq([262, 330, 392, 523, 659, 784], { gap: 0.085, type: 'sine', dur: 0.5, vol: 0.085 });
+      tone({ freq: 1046, type: 'sine', dur: 0.9, vol: 0.065, delay: 0.55 });
+    },
+    arrive() {
+      seq([523, 784, 1047], { gap: 0.06, type: 'triangle', dur: 0.5, vol: 0.095 });
+      tone({ freq: 1568, type: 'sine', dur: 0.7, vol: 0.05, delay: 0.25 });
     }
   };
 

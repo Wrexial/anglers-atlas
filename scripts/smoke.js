@@ -24,7 +24,7 @@ const CHROME_CANDIDATES = [
   fs.mkdirSync(shotsDir, { recursive: true });
   fs.mkdirSync(extraDir, { recursive: true });
   // Curated README screenshots are refreshed in shots/; everything else goes to git-ignored smoke-out/.
-  const CURATED = new Set(['01-idle.png', '02-atlas.png', '03-compendium.png', '04-shop.png', '05-help.png', '06-fight-tap.png', '11-fight-rhythm.png', '13-fight-duel.png', '14-fight-mythic.png', '15-result.png']);
+  const CURATED = new Set(['01-idle.png', '02-atlas.png', '03-compendium.png', '04-shop.png', '05-help.png', '06-fight-tap.png', '11-fight-rhythm.png', '13-fight-duel.png', '14-fight-mythic.png', '15-result.png', 'travel.png']);
   const shot = (name) => path.join(CURATED.has(name) ? shotsDir : extraDir, name);
 
   const errors = [];
@@ -229,6 +229,41 @@ const CHROME_CANDIDATES = [
     await page.evaluate(() => window.AA.closeModal());
     await new Promise(r => setTimeout(r, 250));
   }
+
+  // --- atlas lore selection + zone travel animation ---
+  await page.evaluate(() => { window.AA.forceLevel(40); window.AA.openModal('atlas'); });
+  await new Promise(r => setTimeout(r, 700));
+  await page.click('.realm-card[data-realm="foundry"]');
+  await new Promise(r => setTimeout(r, 450));
+  const atlasInfo = await page.evaluate(() => ({
+    sel: document.querySelector('.realm-card.sel') && document.querySelector('.realm-card.sel').dataset.realm,
+    lorePresent: !!(document.querySelector('.rd-lore') && document.querySelector('.rd-lore').textContent.length > 80),
+    btn: !!document.querySelector('[data-travel="foundry"]')
+  }));
+  console.log('ATLAS:', JSON.stringify(atlasInfo));
+  await page.screenshot({ path: shot('atlas-detail.png') });
+  const travelBtn = await page.$('[data-travel="foundry"]');
+  if (travelBtn) await travelBtn.click();
+  await new Promise(r => setTimeout(r, 850));
+  const mid = await page.evaluate(() => ({
+    traveling: window.AA.traveling,
+    overlay: !document.getElementById('travelOverlay').classList.contains('hidden'),
+    caption: document.getElementById('travelName').textContent,
+    kicker: document.getElementById('travelKicker').textContent
+  }));
+  console.log('TRAVEL-MID:', JSON.stringify(mid));
+  await page.screenshot({ path: shot('travel.png') });
+  for (let i = 0; i < 120; i++) {
+    if (!(await page.evaluate(() => window.AA.traveling))) break;
+    await new Promise(r => setTimeout(r, 100));
+  }
+  await new Promise(r => setTimeout(r, 300));
+  const arr = await page.evaluate(() => ({
+    realm: window.AA.realm.id, traveling: window.AA.traveling,
+    overlayHidden: document.getElementById('travelOverlay').classList.contains('hidden')
+  }));
+  console.log('TRAVEL-ARRIVED:', JSON.stringify(arr));
+  await page.screenshot({ path: shot('travel-arrived.png') });
 
   // --- realm + fight screenshots ---
   const fights = [

@@ -44,11 +44,13 @@ PixiJS is vendored at `vendor/pixi.min.js`, so the game runs offline with no ins
 - **9 minigame styles** whose difficulty scales with fish tier, realm, your level and your rod: Snap Strike, The Haul, Starweave Bar, Harpoon Mark, Line Tension, Song of the Catch, Line Tug, Current Trace and the multi-phase Legendary Duel.
 - **Size, weight, quality & variants**: 5 quality grades (Worn → Flawless) and 5 variants (Iridescent, Golden, Albino, Shadow). Every catch rolls length, weight, quality, variant, coin value and XP; personal records are tracked per species.
 - **6 rods** (fight ease, quality, luck) and **15 permanent bait unlocks** (including Mire Leech, Glowcap Spore, Oil Beetle and Spirit Bait, required by all mythics).
-- **Compendium** with progress bar, realm filters, silhouettes for uncaught fish, lore, hotspots and records. **World Atlas** to travel. **Tackle Shop** and **Help** included.
+- **Compendium** with progress bar, realm filters, silhouettes for uncaught fish, lore, hotspots and records. **World Atlas** with a lore entry for every zone, roster and bait info, and a cinematic **zone-travel transition** (veil, spinning gateway rings, sparks, camera push, arrival caption). **Tackle Shop** and **Help** included.
 
 ![Compendium](shots/03-compendium.png)
 ![Snap Strike](shots/06-fight-tap.png)
 ![Result card](shots/15-result.png)
+![World Atlas with zone lore](shots/02-atlas.png)
+![Zone travel transition](shots/travel.png)
 ![Song of the Catch on a phone](shots/mobile-rhythm.png)
 
 ## Project layout

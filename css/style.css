@@ -28,7 +28,8 @@ html, body {
 #game { position: absolute; left: 0; top: 0; display: block; width: 1280px; height: 720px; touch-action: none; -webkit-user-drag: none; }
 button, .chip, .tab, .fish-card, .realm-card { -webkit-tap-highlight-color: transparent; }
 
-#hud { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+#hud { position: absolute; inset: 0; pointer-events: none; z-index: 5; transition: opacity .28s ease; }
+#hud.traveling { opacity: 0; }
 
 /* ---------------- top bar ---------------- */
 .topbar {
@@ -185,26 +186,107 @@ button, .chip, .tab, .fish-card, .realm-card { -webkit-tap-highlight-color: tran
 .xbtn:hover { color: #fff; border-color: rgba(255, 138, 154, .6); background: rgba(255, 90, 110, .15); }
 
 /* ---------------- atlas ---------------- */
-.realm-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding-right: 4px; }
+.atlas-layout { display: grid; grid-template-columns: 1fr 372px; gap: 14px; align-items: start; }
+.realm-grid {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px;
+  max-height: 548px; overflow-y: auto; padding-right: 6px;
+}
 .realm-card {
   background: rgba(255, 255, 255, .03);
   border: 1px solid rgba(255, 255, 255, .08);
   border-radius: 14px; overflow: hidden; cursor: pointer;
-  transition: transform .14s ease, border-color .14s ease, box-shadow .14s ease;
+  transition: transform .14s ease, border-color .14s ease, box-shadow .14s ease, opacity .14s ease;
 }
 .realm-card canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #05070d; }
-.realm-card:hover { transform: translateY(-2px); border-color: rgba(127, 232, 255, .55); box-shadow: 0 10px 26px rgba(0, 0, 0, .45); }
-.realm-card.locked { opacity: .48; filter: saturate(.55); cursor: not-allowed; }
-.realm-card.locked:hover { transform: none; border-color: rgba(255, 255, 255, .08); box-shadow: none; }
-.realm-card.current { border-color: rgba(127, 232, 255, .65); box-shadow: 0 0 0 1px rgba(127, 232, 255, .25); }
-.realm-body { padding: 8px 11px 10px; }
-.realm-name { font-size: 14px; font-weight: 800; color: #eaf6ff; letter-spacing: .3px; }
-.realm-name em { font-style: normal; font-size: 11px; color: #7fe8ff; font-weight: 700; }
-.realm-tag { font-size: 9.5px; text-transform: uppercase; letter-spacing: 1.4px; color: #7f93aa; margin-top: 2px; font-weight: 700; }
-.realm-desc { font-size: 11.5px; line-height: 1.38; color: #a9bfd4; margin: 5px 0 7px; min-height: 46px; }
-.realm-meta { display: flex; justify-content: space-between; gap: 6px; font-size: 11px; color: #8fa9c0; font-weight: 700; }
+.realm-card:hover { transform: translateY(-2px); border-color: rgba(127, 232, 255, .5); box-shadow: 0 10px 26px rgba(0, 0, 0, .45); }
+.realm-card.locked { opacity: .48; filter: saturate(.55); }
+.realm-card.locked:hover { transform: none; box-shadow: none; border-color: rgba(255, 255, 255, .08); }
+.realm-card.current { border-color: rgba(127, 232, 255, .45); }
+.realm-card.sel {
+  border-color: #7fe8ff; opacity: 1; filter: none;
+  box-shadow: 0 0 0 1px rgba(127, 232, 255, .45), 0 0 22px rgba(127, 232, 255, .16);
+}
+.realm-body { padding: 6px 9px 8px; }
+.realm-name { font-size: 12.5px; font-weight: 800; color: #eaf6ff; letter-spacing: .3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.realm-name em { font-style: normal; font-size: 10px; color: #7fe8ff; font-weight: 700; }
+.realm-tag { font-size: 9px; text-transform: uppercase; letter-spacing: 1.3px; color: #7f93aa; margin-top: 2px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.realm-meta { display: flex; justify-content: space-between; gap: 6px; font-size: 10.5px; color: #8fa9c0; font-weight: 700; margin-top: 5px; }
 .realm-meta .go { color: #7fe8ff; }
 .realm-meta .locked-txt { color: #ff8a9a; }
+
+.realm-detail {
+  position: sticky; top: 0;
+  background: rgba(8, 16, 28, .72);
+  border: 1px solid rgba(127, 232, 255, .2);
+  border-radius: 14px; padding: 10px 12px 12px;
+}
+.realm-detail canvas.rd-art {
+  display: block; width: 100%; height: auto; border-radius: 10px;
+  background: #05070d; border: 1px solid rgba(255, 255, 255, .06);
+}
+.rd-name { margin: 9px 0 2px; font-size: 19px; font-weight: 800; letter-spacing: .4px; color: #eaf6ff; }
+.rd-name em { font-style: normal; font-size: 10.5px; color: #7fe8ff; margin-left: 5px; letter-spacing: 1px; }
+.rd-tag { font-size: 10px; text-transform: uppercase; letter-spacing: 1.6px; color: #7f93aa; font-weight: 700; }
+.rd-desc { font-size: 12.5px; line-height: 1.45; color: #cfe0f0; margin: 8px 0 9px; }
+.rd-lore {
+  font-size: 12px; line-height: 1.58; color: #b9cde0; font-style: italic;
+  border-left: 2px solid rgba(127, 232, 255, .45); padding: 2px 0 2px 10px; margin: 0 0 10px;
+}
+.rd-lore b { display: block; font-style: normal; font-size: 9.5px; letter-spacing: 1.6px; color: #7fe8ff; margin-bottom: 3px; font-weight: 800; }
+.rd-meta { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+.rd-meta span {
+  font-size: 10px; font-weight: 700; color: #cfe0f0;
+  background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .08);
+  padding: 3px 8px; border-radius: 999px; letter-spacing: .2px;
+}
+.travel-btn { width: 100%; }
+.travel-note {
+  text-align: center; font-size: 12px; font-weight: 700; padding: 10px;
+  border-radius: 10px; border: 1px dashed rgba(255, 255, 255, .16); color: #9fb8cf;
+}
+.travel-note.locked { color: #ff9aa8; border-color: rgba(255, 138, 154, .35); }
+.travel-note.here { color: #7fe8ff; border-color: rgba(127, 232, 255, .35); background: rgba(127, 232, 255, .06); }
+
+/* ---------------- zone travel transition ---------------- */
+#travelOverlay { position: absolute; inset: 0; z-index: 30; pointer-events: none; overflow: hidden; }
+#travelOverlay.hidden { display: none; }
+.travel-veil {
+  position: absolute; inset: 0; opacity: 0;
+  background: radial-gradient(circle at 50% 46%, rgba(14, 36, 58, .86) 0%, rgba(6, 14, 26, .96) 46%, rgba(2, 5, 10, .99) 100%);
+}
+.travel-sparks { position: absolute; inset: 0; }
+.travel-sparks span {
+  position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; border-radius: 50%;
+  margin: -3px 0 0 -3px; opacity: 0; will-change: transform, opacity;
+}
+.travel-rings { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; will-change: transform, opacity; }
+.travel-rings i { position: absolute; left: 0; top: 0; display: block; border-radius: 50%; transform: translate(-50%, -50%); }
+.travel-rings i:nth-child(1) {
+  width: 560px; height: 560px; border: 2px solid rgba(127, 232, 255, .45);
+  box-shadow: 0 0 46px rgba(127, 232, 255, .22), inset 0 0 46px rgba(127, 232, 255, .1);
+}
+.travel-rings i:nth-child(2) {
+  width: 380px; height: 380px; border: 3px dashed rgba(255, 209, 102, .55);
+  box-shadow: 0 0 30px rgba(255, 209, 102, .2);
+}
+.travel-rings i:nth-child(3) {
+  width: 190px; height: 190px; border: 1px solid rgba(255, 255, 255, .55);
+  background: radial-gradient(circle, rgba(255, 255, 255, .65) 0%, rgba(127, 232, 255, .32) 42%, rgba(127, 232, 255, 0) 72%);
+}
+.travel-caption {
+  position: absolute; left: 50%; top: 50%; width: 86%; max-width: 860px;
+  transform: translate(-50%, -50%); text-align: center; opacity: 0; will-change: transform, opacity;
+}
+.travel-kicker { font-size: 12px; letter-spacing: 5px; font-weight: 800; color: #7fe8ff; text-transform: uppercase; margin-bottom: 10px; }
+.travel-name {
+  font-size: 44px; font-weight: 800; letter-spacing: 2px; color: #f2fbff; line-height: 1.1;
+  text-shadow: 0 0 28px rgba(127, 232, 255, .5), 0 4px 18px rgba(0, 0, 0, .85);
+}
+.travel-tag { font-size: 12px; letter-spacing: 3px; text-transform: uppercase; color: #ffd166; font-weight: 700; margin-top: 8px; }
+.travel-lore {
+  margin: 18px auto 0; max-width: 700px; font-size: 14px; line-height: 1.65;
+  color: #cfe2f2; font-style: italic; text-shadow: 0 2px 10px rgba(0, 0, 0, .85);
+}
 
 /* ---------------- compendium ---------------- */
 .comp-progress {

@@ -101,6 +101,9 @@
   let mouse = { x: 640, y: 400 };
   let modalOpen = null, modalLocked = false;
   let compFilter = 'all', compSelected = null;
+  let atlasSelected = null;
+  let transition = null; // active zone-travel teleport animation
+  let travelSparks = [];
   let audioStarted = false;
 
   /* ------------------------------------------------------------
@@ -112,6 +115,33 @@
   const sheet = document.getElementById('sheet');
   const toastsEl = document.getElementById('toasts');
   const baitRailEl = document.getElementById('baitRail');
+  const travelOverlayEl = document.getElementById('travelOverlay');
+  const travelVeilEl = document.getElementById('travelVeil');
+  const travelRingsEl = document.getElementById('travelRings');
+  const travelCaptionEl = document.getElementById('travelCaption');
+  const travelKickerEl = document.getElementById('travelKicker');
+  const travelNameEl = document.getElementById('travelName');
+  const travelTagEl = document.getElementById('travelTag');
+  const travelLoreEl = document.getElementById('travelLore');
+  const travelSparksEl = document.getElementById('travelSparks');
+
+  // travel-overlay spark particles (DOM spans animated in updateTravel)
+  (function initTravelSparks() {
+    if (!travelSparksEl) return;
+    const cols = ['#7fe8ff', '#ffd166', '#ffffff', '#b9a8ff', '#8affd0'];
+    for (let i = 0; i < 24; i++) {
+      const sp = document.createElement('span');
+      const col = cols[i % cols.length];
+      const sz = (3 + Math.random() * 5).toFixed(1) + 'px';
+      sp.style.width = sz; sp.style.height = sz;
+      sp.style.background = col; sp.style.boxShadow = '0 0 10px ' + col;
+      travelSparksEl.appendChild(sp);
+      travelSparks.push({
+        el: sp, ang: Math.random() * Math.PI * 2, phase: Math.random(),
+        speed: 0.7 + Math.random() * 0.9, size: 0.6 + Math.random() * 1.1
+      });
+    }
+  })();
 
   /* ------------------------------------------------------------
      TOASTS
@@ -281,6 +311,7 @@
     glowNum = parseInt(realm.pal.glow.slice(1), 16);
     bgSprite.texture = Art.getBackgroundTexture(realm);
     bgSprite.width = W; bgSprite.height = H;
+    bgSprite.scale.set(1);
     zoneLabels.forEach(t => { t.style.fill = realm.pal.accent; });
     rebuildAmbient();
     if (audioStarted) Sound.startMusic(realm.id);
@@ -295,14 +326,85 @@
     hudEl.classList.remove('fighting');
   }
 
+  function smooth01(x) { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }
+
+  // Travel starts a short teleport transition: fade to dark, spin the ring,
+  // swap the realm at midpoint (while fully covered), then reveal the new zone.
   function travel(realmId) {
     const r = REALM_BY_ID[realmId];
-    if (!r) return;
+    if (!r || transition) return;
     if (state.level < r.level) { toast(`Reach Lv ${r.level} to travel to ${r.name}.`, 'warn'); return; }
-    state.realm = realmId; save();
-    setRealm();
-    updateHud();
-    toast(`Arrived at ${r.name}`, 'cyan');
+    if (state.realm === realmId) return;
+    resetToIdle();
+    transition = { target: realmId, t: 0, total: 2.05, swapped: false };
+    travelKickerEl.textContent = 'TRAVELLING TO';
+    travelNameEl.textContent = r.name;
+    travelTagEl.textContent = r.tag;
+    travelLoreEl.textContent = r.lore || r.desc;
+    travelOverlayEl.classList.remove('hidden');
+    hudEl.classList.add('traveling');
+    travelVeilEl.style.opacity = '0';
+    travelRingsEl.style.opacity = '0';
+    travelCaptionEl.style.opacity = '0';
+    for (const s of travelSparks) s.el.style.opacity = '0';
+    Sound.play('travel');
+  }
+
+  function updateTravel(dt) {
+    if (!transition) return;
+    const tr = transition;
+    tr.t += dt;
+    const p = clamp(tr.t / tr.total, 0, 1);
+    // midpoint: swap the realm while the veil is fully opaque
+    if (!tr.swapped && p >= 0.5) {
+      tr.swapped = true;
+      state.realm = tr.target; save();
+      setRealm();
+      updateHud();
+      travelKickerEl.textContent = 'WELCOME TO';
+      Sound.play('arrive');
+    }
+    const cover = p < 0.5 ? smooth01(p / 0.30) : smooth01(1 - (p - 0.5) / 0.42);
+    travelVeilEl.style.opacity = cover.toFixed(3);
+    // spinning gateway rings: open up towards the swap, then settle
+    const rs = p < 0.5 ? 0.45 + 0.75 * smooth01(p / 0.5) : 1.2 - 0.35 * smooth01((p - 0.5) / 0.5);
+    travelRingsEl.style.transform = `rotate(${(p * 260).toFixed(1)}deg) scale(${rs.toFixed(3)})`;
+    travelRingsEl.style.opacity = (cover * 0.95).toFixed(3);
+    // caption: slide/fade in, hold, slide/fade out
+    let capA, capY;
+    if (p < 0.5) {
+      const k = smooth01((p - 0.08) / 0.28);
+      capA = k; capY = (1 - k) * 22;
+    } else {
+      const k = smooth01((p - 0.56) / 0.34);
+      capA = 1 - k; capY = -k * 18;
+    }
+    travelCaptionEl.style.opacity = capA.toFixed(3);
+    travelCaptionEl.style.transform = `translate(-50%, calc(-50% + ${capY.toFixed(1)}px))`;
+    // sparks radiate outward from the centre
+    for (const s of travelSparks) {
+      const frac = (p * 1.6 * s.speed + s.phase) % 1;
+      const rad = 50 + frac * 480;
+      const sx = Math.cos(s.ang) * rad, sy = Math.sin(s.ang) * rad * 0.72;
+      const sc = (0.5 + frac * 1.4) * s.size;
+      s.el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) scale(${sc.toFixed(2)})`;
+      s.el.style.opacity = (Math.sin(frac * Math.PI) * cover * 0.85).toFixed(3);
+    }
+    // camera push-through on the Pixi scene
+    if (bgSprite) {
+      const z = p < 0.5 ? 1 + 0.1 * smooth01(p / 0.5) : 0.94 + 0.06 * smooth01((p - 0.5) / 0.5);
+      bgSprite.scale.set(z);
+    }
+    if (p >= 1) {
+      transition = null;
+      travelOverlayEl.classList.add('hidden');
+      hudEl.classList.remove('traveling');
+      if (bgSprite) bgSprite.scale.set(1);
+      travelVeilEl.style.opacity = '0';
+      travelRingsEl.style.opacity = '0';
+      travelCaptionEl.style.opacity = '0';
+      for (const s of travelSparks) s.el.style.opacity = '0';
+    }
   }
 
   /* ------------------------------------------------------------
@@ -576,6 +678,7 @@
      MODAL SYSTEM
      ------------------------------------------------------------ */
   function openModal(id, html, locked) {
+    if (transition) return;
     if (mode === 'fight' && id !== 'result' && id !== 'help') return;
     modalOpen = id; modalLocked = !!locked;
     sheet.className = 'sheet sheet-' + id;
@@ -597,34 +700,79 @@
      ATLAS
      ------------------------------------------------------------ */
   function openAtlas() {
+    if (!atlasSelected || !REALM_BY_ID[atlasSelected]) atlasSelected = state.realm;
+    renderAtlas(true);
+  }
+  function refreshAtlas() { renderAtlas(false); }
+  function atlasHtml() {
+    const sel = REALM_BY_ID[atlasSelected] || realm;
     const cards = REALMS.map(r => {
       const caught = SPECIES_BY_REALM[r.id].filter(sp => compHas(sp.id)).length;
       const locked = state.level < r.level;
       const here = r.id === state.realm;
-      return `<div class="realm-card ${locked ? 'locked' : ''} ${here ? 'current' : ''}" data-realm="${r.id}">
-        <canvas class="realm-thumb" width="320" height="180" data-bg="${r.id}"></canvas>
+      const isSel = r.id === sel.id;
+      return `<div class="realm-card ${locked ? 'locked' : ''} ${here ? 'current' : ''} ${isSel ? 'sel' : ''}" data-realm="${r.id}">
+        <canvas width="320" height="180" data-bg="${r.id}"></canvas>
         <div class="realm-body">
           <div class="realm-name">${r.name}${here ? ' <em>· here</em>' : ''}</div>
           <div class="realm-tag">${r.tag}</div>
-          <div class="realm-desc">${r.desc}</div>
-          <div class="realm-meta"><span>Lv ${r.level}+</span><span>${caught}/7 caught</span><span class="${locked ? 'locked-txt' : 'go'}">${locked ? 'LOCKED' : (here ? 'CURRENT' : 'TRAVEL →')}</span></div>
+          <div class="realm-meta"><span>Lv ${r.level}+</span><span>${caught}/7 caught</span><span class="${locked ? 'locked-txt' : 'go'}">${locked ? 'LOCKED' : (here ? 'CURRENT' : 'VIEW')}</span></div>
         </div>
       </div>`;
     }).join('');
-    openModal('atlas', `<div class="modal-head"><h2>World Atlas</h2><div class="head-note">${REALMS.length} realms · ${SPECIES.length} species</div><button class="xbtn" data-close>✕</button></div>
-      <div class="realm-grid">${cards}</div>`);
+    const selCaught = SPECIES_BY_REALM[sel.id].filter(sp => compHas(sp.id)).length;
+    const selLocked = state.level < sel.level;
+    const selHere = sel.id === state.realm;
+    const roster = {};
+    SPECIES_BY_REALM[sel.id].forEach(sp => { const tn = TIERS[sp.tier].name; roster[tn] = (roster[tn] || 0) + 1; });
+    const rosterHtml = Object.keys(roster).map(k => `<span>${k} ×${roster[k]}</span>`).join('');
+    const baitNames = sel.baits.map(id => (BAITS.find(b => b.id === id) || {}).name || id).join(' + ');
+    let action;
+    if (selLocked) action = `<div class="travel-note locked">LOCKED — reach Lv ${sel.level} to travel here</div>`;
+    else if (selHere) action = `<div class="travel-note here">You are here</div>`;
+    else action = `<button class="primary travel-btn" data-travel="${sel.id}">Travel to ${sel.name}</button>`;
+    const detail = `<div class="realm-detail">
+      <canvas class="rd-art" width="348" height="196" data-bg="${sel.id}"></canvas>
+      <div class="rd-name">${sel.name}${selHere ? ' <em>· HERE</em>' : ''}</div>
+      <div class="rd-tag">${sel.tag} &nbsp;•&nbsp; Lv ${sel.level}+</div>
+      <div class="rd-desc">${sel.desc}</div>
+      <div class="rd-lore"><b>LORE</b>${sel.lore || ''}</div>
+      <div class="rd-meta"><span>${selCaught} / 7 species caught</span>${rosterHtml}<span>Baits: ${baitNames}</span></div>
+      ${action}
+    </div>`;
+    return `<div class="modal-head"><h2>World Atlas</h2><div class="head-note">${REALMS.length} realms · ${SPECIES.length} species · ${caughtCount()} / ${SPECIES.length} discovered</div><button class="xbtn" data-close>✕</button></div>
+      <div class="atlas-layout"><div class="realm-grid">${cards}</div>${detail}</div>`;
+  }
+  function decorateAtlas() {
     sheet.querySelectorAll('canvas[data-bg]').forEach(cv => {
       Art.drawBackgroundInto(cv.getContext('2d'), REALM_BY_ID[cv.dataset.bg], 0, 0, cv.width, cv.height);
     });
     sheet.querySelectorAll('.realm-card').forEach(el => {
       el.addEventListener('click', () => {
-        const r = REALM_BY_ID[el.dataset.realm];
-        if (state.level < r.level) { toast(`Reach Lv ${r.level} to travel to ${r.name}.`, 'warn'); return; }
-        if (state.realm === r.id) { closeModal(); return; }
-        closeModal();
-        travel(r.id);
+        const id = el.dataset.realm;
+        if (atlasSelected === id) return;
+        atlasSelected = id; Sound.play('click'); refreshAtlas();
       });
     });
+    const tb = sheet.querySelector('[data-travel]');
+    if (tb) tb.addEventListener('click', () => {
+      const id = tb.dataset.travel;
+      Sound.play('click');
+      closeModal();
+      travel(id);
+    });
+  }
+  function renderAtlas(first) {
+    if (modalOpen === 'atlas' && !first) {
+      sheet.innerHTML = atlasHtml();
+      sheet.scrollTop = 0;
+      decorateAtlas();
+    } else {
+      openModal('atlas', atlasHtml());
+      decorateAtlas();
+    }
+    const sel = sheet.querySelector('.realm-card.sel');
+    if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: 'nearest' });
   }
 
   /* ------------------------------------------------------------
@@ -1008,14 +1156,16 @@
     }
 
     // labels & text
-    const zAlpha = !firstRealm || mode === 'fight' || mode === 'result' ? 0 : (mode === 'wait' || mode === 'bite' ? 0.28 : 0.55);
+    const zAlpha = !firstRealm || transition || mode === 'fight' || mode === 'result' ? 0 : (mode === 'wait' || mode === 'bite' ? 0.28 : 0.55);
     zoneLabels.forEach(t => { t.alpha = zAlpha; });
 
     let hint = '';
-    if (mode === 'idle') hint = `HOLD mouse / SPACE to charge a cast  •  Bait: ${(BAITS.find(b => b.id === state.bait) || {}).name || ''}  •  Deeper casts reach rarer water`;
-    else if (mode === 'charge') hint = 'RELEASE to cast!';
-    else if (mode === 'wait') hint = 'Wait for a bite…';
-    else if (mode === 'bite') hint = 'CLICK / SPACE to set the hook!';
+    if (!transition) {
+      if (mode === 'idle') hint = `HOLD mouse / SPACE to charge a cast  •  Bait: ${(BAITS.find(b => b.id === state.bait) || {}).name || ''}  •  Deeper casts reach rarer water`;
+      else if (mode === 'charge') hint = 'RELEASE to cast!';
+      else if (mode === 'wait') hint = 'Wait for a bite…';
+      else if (mode === 'bite') hint = 'CLICK / SPACE to set the hook!';
+    }
     hintText.text = hint;
     hintText.alpha = hint ? 0.95 : 0;
     if (hint) {
@@ -1050,24 +1200,25 @@
     e.preventDefault();
     ensureAudio();
     const p = toLogical(e); mouse = p;
-    if (modalOpen) return;
+    if (transition || modalOpen) return;
     if (mode === 'idle') { startCharge('pointer'); }
     else if (mode === 'bite') { hookBite(); }
     else if (mode === 'fight') { forwardPointer('down', p); }
   });
   window.addEventListener('pointermove', (e) => {
     const p = toLogical(e); mouse = p;
-    if (modalOpen) return;
+    if (transition || modalOpen) return;
     if (mode === 'fight' && mini) forwardPointer('move', p);
   });
   window.addEventListener('pointerup', (e) => {
     const p = toLogical(e); mouse = p;
-    if (modalOpen) return;
+    if (transition || modalOpen) return;
     if (mode === 'fight' && mini) { forwardPointer('up', p); }
     else if (mode === 'charge' && chargeByPointer) { chargeByPointer = false; doCast(); }
   });
   canvasEl.addEventListener('contextmenu', (e) => e.preventDefault());
   window.addEventListener('pointercancel', () => {
+    if (transition) return;
     if (mode === 'fight' && mini) forwardPointer('up', mouse);
     else if (mode === 'charge' && chargeByPointer) { chargeByPointer = false; doCast(); }
   });
@@ -1080,7 +1231,7 @@
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
     if (['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
     ensureAudio();
-    if (modalOpen) return;
+    if (transition || modalOpen) return;
     if (e.repeat) return;
     if (mode === 'fight' && mini) { mini.key(e.code, true); return; }
     if (e.code === 'Space' || e.code === 'Enter') {
@@ -1089,7 +1240,7 @@
     }
   });
   window.addEventListener('keyup', (e) => {
-    if (modalOpen) return;
+    if (transition || modalOpen) return;
     if (mode === 'fight' && mini) { mini.key(e.code, false); return; }
     if (mode === 'charge' && chargeByKey && (e.code === 'Space' || e.code === 'Enter')) { chargeByKey = false; doCast(); }
   });
@@ -1101,6 +1252,7 @@
     document.querySelectorAll('.topbtns [data-modal]').forEach(btn => {
       btn.addEventListener('click', () => {
         ensureAudio();
+        if (transition) return;
         if (mode === 'fight') { toast('Finish the fight first!', 'warn'); return; }
         if (modalOpen) { closeModal(); return; }
         Sound.play('click');
@@ -1177,6 +1329,8 @@
     const stage = app.stage;
 
     bgSprite = new PIXI.Sprite(PIXI.Texture.EMPTY);
+    bgSprite.anchor.set(0.5);
+    bgSprite.position.set(W / 2, H / 2);
     bgSprite.width = W; bgSprite.height = H;
     ambLayer = new PIXI.Container();
     partLayer = new PIXI.Container();
@@ -1221,7 +1375,8 @@
       const dt = Math.min(0.05, ticker.deltaMS / 1000);
       time += dt;
       updateAmbient(dt);
-      if (!modalOpen) updatePlay(dt);
+      updateTravel(dt);
+      if (!modalOpen && !transition) updatePlay(dt);
       renderPlay(dt);
     });
   }
@@ -1240,6 +1395,7 @@
     get mini() { return mini; },
     get pending() { return pending; },
     get realm() { return realm; },
+    get traveling() { return !!transition; },
     skipWait() { if (mode === 'wait' && pending) waitT = 0.0001; },
     winFight() { if (mini && !mini.finished) { mini.won = true; mini.progress = 1; mini.finished = true; } },
     loseFight() { if (mini && !mini.finished) { mini.won = false; mini.progress = 0; mini.finished = true; } },

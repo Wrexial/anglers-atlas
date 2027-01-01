@@ -58,6 +58,7 @@
       id: 'millpond', name: 'Mossbank Millpond', tag: 'Temperate Freshwater', level: 1, motif: 'pond',
       baits: ['worm', 'grub'],
       desc: 'A slow green pond behind an old mill. Lily pads, warm dusk, and the oldest carp in the valley.',
+      lore: "The mill shut its wheel three generations ago, and the pond has been quietly taking the place back ever since. Herons fish here, but the old millers swore the pond keeps its own ledger — one fish for every angler who ever cast a line, and one more waiting for the next.",
       pal: { skyA: '#2c3a5c', skyB: '#f2a862', waterA: '#4d7d86', waterB: '#2c5560', waterC: '#0e2a34', accent: '#ffd58a', glow: '#ffe9b0', far: '#263a42', near: '#17282a' },
       weather: { type: 'drift', area: 'all', colors: ['#ffe9a8', '#d6ffb0', '#ffe0c8'], count: 26 }
     },
@@ -65,6 +66,7 @@
       id: 'coralwake', name: 'Coralwake Shallows', tag: 'Sunlit Reef', level: 1, motif: 'coral',
       baits: ['shrimp', 'glow'],
       desc: 'Warm turquoise water over a reef that hums with life. Something bright is always moving.',
+      lore: "The reef was never meant to be this loud. Parrotfish crackle through the coral like a market at noon, and somewhere below, the coral itself has begun to grow in the shape of something sleeping. The locals do not fish the far edge after dusk.",
       pal: { skyA: '#1462b8', skyB: '#a8ecff', waterA: '#3fd0d8', waterB: '#1a8fb0', waterC: '#082f4f', accent: '#ffd0a8', glow: '#ff9ad1', far: '#1a5a7a', near: '#0d3346' },
       weather: { type: 'rise', area: 'water', colors: ['#d6fbff', '#ffd0f0', '#ffffff'], count: 30 }
     },
@@ -72,6 +74,7 @@
       id: 'brackwater', name: 'Brackwater Marsh', tag: 'Tidal Estuary', level: 2, motif: 'marsh',
       baits: ['mud', 'glow'],
       desc: 'Where the river meets the sea in a tangle of roots and mist. Things here breathe mud and patience.',
+      lore: "Twice a day the tide pushes the sea into the marsh and pulls the marsh back out to sea, and nobody agrees on which direction is home. Willow-light hangs over the channels where the water forgets to move. Patient anglers leave a little bait on the bank for whatever is doing the luring.",
       pal: { skyA: '#1f3438', skyB: '#c8bd8e', waterA: '#4d7e62', waterB: '#2b5044', waterC: '#0d1f1a', accent: '#e0f2a8', glow: '#c8ffd4', far: '#263b34', near: '#12211c' },
       weather: { type: 'drift', area: 'all', colors: ['#e0f2a8', '#c8ffd4', '#fff6d8'], count: 28 }
     },
@@ -79,6 +82,7 @@
       id: 'emberfall', name: 'Emberfall Caldera', tag: 'Volcanic Rift', level: 4, motif: 'volcano',
       baits: ['ember', 'grub'],
       desc: 'A caldera lake lit from below by slow fire. The water is warm enough to breathe.',
+      lore: "The caldera lake is fed by a vent that has never once gone cold. Fish here are born in ash and tempered in mineral water, and their scales hold heat long after they leave the water. The old surveyors measured the lake's depth twice and got two different answers; the second team did not come back up.",
       pal: { skyA: '#180912', skyB: '#7a2418', waterA: '#8a2a14', waterB: '#3a1010', waterC: '#14060a', accent: '#ffb347', glow: '#ff6a2a', far: '#240a0c', near: '#100608' },
       weather: { type: 'rise', area: 'all', colors: ['#ffb347', '#ff5a2a', '#ffe9a8'], count: 40 }
     },
@@ -86,6 +90,7 @@
       id: 'mycelium', name: 'Mycelium Deeps', tag: 'Fungal Cavern', level: 6, motif: 'cave',
       baits: ['spore', 'glow'],
       desc: 'A cavern lake lit by a forest of glowing mushrooms. Every drip echoes twice.',
+      lore: "No map of the caverns agrees with another, because the caves are still growing. The lakes are lit by fungi that bloom when they hear footsteps, and the water is so clear you can read by it. Something at the bottom has been organising the spores into patterns; the patterns spell words if you float long enough.",
       pal: { skyA: '#070b16', skyB: '#1a2a3e', waterA: '#2b5f6e', waterB: '#132c3c', waterC: '#040a12', accent: '#8affd0', glow: '#c88aff', far: '#141d2e', near: '#080d16' },
       weather: { type: 'drift', area: 'all', colors: ['#8affd0', '#c88aff', '#ffe9a8'], count: 36 }
     },
@@ -93,6 +98,7 @@
       id: 'hoarfrost', name: 'Hoarfrost Reach', tag: 'Glacial Fjord', level: 7, motif: 'ice',
       baits: ['frost', 'glow'],
       desc: 'A fjord of blue glass beneath dancing auroras. Sound travels strangely far here.',
+      lore: "The glacier calved a fjord so deep its bottom has never seen summer. Sound carries strangely across the blue water — a dropped hook can be heard stirring silt two hundred metres down. The old whalers said the aurora was the ice remembering the sky, and that the fish came up to listen.",
       pal: { skyA: '#0f2a4a', skyB: '#7fd0e8', waterA: '#3a86b0', waterB: '#1a4a70', waterC: '#071a2e', accent: '#bff6ff', glow: '#8effc8', far: '#25506e', near: '#10283a' },
       weather: { type: 'fall', area: 'all', colors: ['#ffffff', '#bff6ff', '#d9e8ff'], count: 46 }
     },
@@ -100,6 +106,7 @@
       id: 'whisperwood', name: 'Whisperwood Fen', tag: 'Enchanted Wetland', level: 10, motif: 'fey',
       baits: ['petal', 'glow'],
       desc: 'A fen where the trees lean in to listen. Fireflies spell things when nobody is watching.',
+      lore: "The fen is older than the language used to name it, and it listens. Reeds lean toward anyone who speaks a secret, and the fireflies rearrange themselves into constellations that are almost familiar. Do not follow a lantern that blinks twice; it is not a lantern.",
       pal: { skyA: '#1a1436', skyB: '#7a4a8a', waterA: '#2a5a5a', waterB: '#1a3a44', waterC: '#08161e', accent: '#ffd6f5', glow: '#8effd0', far: '#1e2a3a', near: '#0c181a' },
       weather: { type: 'drift', area: 'all', colors: ['#d6ffb0', '#ffd6f5', '#8effd0'], count: 34 }
     },
@@ -107,6 +114,7 @@
       id: 'skyward', name: 'Skyward Reach', tag: 'Sea of Clouds', level: 13, motif: 'sky',
       baits: ['storm', 'glow'],
       desc: 'Above the last mountain lies a sea made of clouds. It has tides. And teeth.',
+      lore: "Above the last mountain the clouds thicken into something with tides, and an old order of navigators charted islands that drift from season to season. The water there is cloud-melt, and the fish that live in it have learned to prefer the view. Every generation a storm gets lost in the Reach and comes out the other side with a new name.",
       pal: { skyA: '#1a5a9a', skyB: '#ffd9a8', waterA: '#8ad4ee', waterB: '#3a8ab8', waterC: '#16385a', accent: '#ffe37a', glow: '#ffffff', far: '#2a5a7a', near: '#173350' },
       weather: { type: 'drift', area: 'all', colors: ['#ffffff', '#ffe9a8', '#bfe8ff'], count: 22 }
     },
@@ -114,6 +122,7 @@
       id: 'foundry', name: 'Clockwork Foundry', tag: 'Flooded Machine-Works', level: 15, motif: 'clockwork',
       baits: ['oil', 'glow'],
       desc: 'A brass foundry built over a flooded machine-works. The water tastes of iron and lightning.',
+      lore: "The foundry was built to drain the valley, then to power it, then — after the flood — to keep its own machines dry. Now the waterline sits at the third-floor windows and the gears turn beneath the surface in a rhythm the locals set their clocks by. Somewhere in the flooded works the original Prime Mover still ticks, and the fish have grown used to the sound.",
       pal: { skyA: '#161018', skyB: '#7a3f24', waterA: '#3a5a68', waterB: '#1d3442', waterC: '#081018', accent: '#ffd166', glow: '#ff9a3c', far: '#2a1c16', near: '#120d0b' },
       weather: { type: 'rise', area: 'all', colors: ['#ffb347', '#ffd166', '#8af0ff'], count: 36 }
     },
@@ -121,6 +130,7 @@
       id: 'styx', name: 'The Styx', tag: 'Mythic Underworld', level: 16, motif: 'underworld',
       baits: ['soul', 'glow'],
       desc: 'The river beneath the world. It runs slow, and it remembers. Cold light on black water.',
+      lore: "The river beneath the world runs slow and cold and remembers everything that has ever been dropped into it. There is no current to speak of, only intent. Those who fish here long enough begin to recognise familiar shapes moving in the dark — and learn that a catch is only a loan.",
       pal: { skyA: '#08060f', skyB: '#3a2a5a', waterA: '#2a3a6a', waterB: '#141a3a', waterC: '#04050c', accent: '#8ef0ff', glow: '#b6a8ff', far: '#141228', near: '#07070e' },
       weather: { type: 'rise', area: 'all', colors: ['#8ef0ff', '#b6a8ff', '#d9f6ff'], count: 30 }
     },
@@ -128,6 +138,7 @@
       id: 'astral', name: 'Astral Expanse', tag: 'The Outer Dark', level: 19, motif: 'space',
       baits: ['star', 'glow'],
       desc: 'Open space, if space had a waterline. Nebulae drift like weather fronts. Something huge is dreaming in the dark.',
+      lore: "Beyond the last air there is a sea the old astronomers argued about for centuries before one of them accidentally hooked a constellation. Star-light water drifts between the wrecks of dead planets, and the things that swim in it are older than the light they reflect. The constellations move, here. Some of them bite.",
       pal: { skyA: '#05050f', skyB: '#261a5c', waterA: '#2a2a6e', waterB: '#12123a', waterC: '#02020c', accent: '#ffe066', glow: '#ff9ae6', far: '#0e0e2a', near: '#05050e' },
       weather: { type: 'drift', area: 'all', colors: ['#ffffff', '#ffe066', '#b6a8ff', '#ff9ae6'], count: 50 }
     },
@@ -135,6 +146,7 @@
       id: 'dreamlock', name: 'The Dreamlock', tag: 'Beyond Waking', level: 23, motif: 'dream',
       baits: ['dream', 'soul'],
       desc: 'The last water. It reflects a sky that has not happened yet. The fish here know your name.',
+      lore: "The last water is not on any map because it is not in any place. It reflects a sky that has not happened yet, and the fish in it remember being caught before they are landed. Anglers who reach the Dreamlock report the same thing: the water knows your name, and it has been waiting to be asked.",
       pal: { skyA: '#22103a', skyB: '#f0a8c8', waterA: '#6a5ad0', waterB: '#3a2a8a', waterC: '#100a26', accent: '#ffe8ff', glow: '#8effd0', far: '#281c58', near: '#130d2c' },
       weather: { type: 'drift', area: 'all', colors: ['#ffe8ff', '#8effd0', '#ffd166'], count: 40 }
     }
