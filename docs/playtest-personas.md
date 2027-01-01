@@ -1,188 +1,211 @@
-# Playtest Report — Three Player Personas
+# Playtest Report — Three Player Personas (Round 2)
 
-Tested on the current build (Lv 1 start after pacing rework: Atlas Lv 2, Coralwake Lv 3,
-one unlock per level through Lv 42).
+Re-run on the post-fix build (commit `cd8c0ea`): early pacing, one unlock per level through
+Lv 42, Mastery ranks past 42, next-unlock HUD hint, actionable realm unlocks, comfort
+settings, scaled rewards, pity counters, claim-all, and trimmed shop.
 
 ## How this was tested
 
-- **Automated new-player run:** fresh save, closed the welcome card, cast at shallow power with
-  the starting Earthworm bait, waited real bite timers, hooked manually, and won fights
-  instantly via the automation hook (so real play with minigames is even slower).
-- **Progression data audit:** calculated catchable species, unlocked styles/realms/baits,
-  XP requirements, expected repeat-catch XP, and total coin sinks per level from `js/data.js`
-  and `js/game.js`.
-- **UI/flow inspection:** welcome card, Lv 1 HUD, Lv 2 Atlas unlock popup, Lv 4 Journal,
-  shop inventory, result card choices, navigation/travel flow.
+- **Automated new-player run (same protocol as Round 1):** fresh browser profile, dismissed the
+  welcome card, cast at shallow power (`0.22`) with the starting Earthworm bait, waited real
+  bite timers, hooked manually (including double bites), won fights instantly via the
+  automation hook, clicked **Sell** on every result card, and dismissed level-up popups.
+  35 catches were played.
+- **Guided follow-up:** followed the new Lv 3 Coralwake unlock via **World Atlas → Travel**,
+  using the automatically granted Reef Shrimp bait, then played 10 more real-timer catches.
+- **Progression data audit:** catchable species, minigame style fallbacks, XP curve, XP
+  totals, reward scaling, mastery needs, variant odds/pity, and coin sinks.
+- **UI/flow inspection:** Lv 1 HUD, next-unlock hint, Lv 1 shop, Lv 2/3/4 level-up popups,
+  Travel shortcut, starter bait grant, Journal settings at Lv 5.
 
 ---
 
-## Raw findings from the new-player run
+## Round 1 vs Round 2 — identical 35-catch new-player run
 
-| Metric | Result |
-| --- | --- |
-| Catches played | 35 |
-| Time (instant fight wins) | 183.2s (~5.2s/catch) |
-| Estimated real time with minigames | ~6–9 minutes for those 35 catches |
-| Level reached | Lv 3 (XP 209 / 270 toward Lv 4) |
-| Species discovered | **2 / 96** (only Pond Minnow + Bluegill Bully) |
-| Level-up events | Catch 4 → Lv 2 (World Atlas); Catch 16 → Lv 3 (Coralwake Shallows) |
-| Coins earned | 284 |
-| Fish catchable in Millpond at Lv 1–2 | **2** (Minnow, Bluegill) |
-| Fish catchable at Lv 4–6 | **5 total** (2 Millpond + 3 Coralwake) |
+| Metric | Round 1 | Round 2 |
+| --- | --- | --- |
+| Catches played | 35 | 35 |
+| Time (instant fight wins) | 183.2s (~5.2s/catch) | 219.5s (~6.3s/catch; bite RNG) |
+| Level reached | Lv 3 (209 / 270) | **Lv 4 (223 / 280)** |
+| Level-up timings | Catch 4 → Lv 2, Catch 16 → Lv 3 | Catch 5 → Lv 2, Catch 6 → Lv 3, **Catch 16 → Lv 4** |
+| Species discovered | **2 / 96** (minnow, bluegill) | **4 / 96** (minnow, bluegill, dace, amberfin) |
+| Coins earned | 284 | **627** (including 225 level-up coins) |
+| Fish catchable at Lv 1–2 | 2 | **5 at Lv 1, 6 at Lv 2** |
+| Fish catchable at Lv 4–6 | 5 total | **12 / 13 / 13** |
+| Level-up rewards | None | **+50 / +75 / +100 coins**, starter bait at Lv 3 |
+| Lv 1 shop | 7 rods, 15 baits | **2 rods, 2 baits** + "more unlock" notes |
+| Lv 1 snags | Possible | **0** (snags start at Lv 3) |
+| Next unlock visible | No | **Yes** (`Next Lv 2: World Atlas`, etc.) |
+| Realm unlock action | Atlas only | **Travel now button + free Reef Shrimp** |
 
-### Availability walls found in data
+### Baseline run detail
 
-- **Lv 1–2:** only Pond Minnow + Bluegill Bully exist as catchable fish (Reedwhisker Dace
-  needs Starweave Bar at Lv 7; Carp needs Line Tension at Lv 11; Amberfin needs Harpoon Mark
-  at Lv 9; legendary/mythic need Legendary Duel at Lv 14).
-- **Lv 2 → 3:** 200 XP with only two repeatable fish. Expected repeat XP is ~10.7/catch, so
-  about **19 catches** with no new species, no new minigame, no new baits (unless bought).
-- **Lv 4 → 7:** no new catchable fish at Lv 4, 5, or 6. XP needs are 350 / 357 / 382 and
-  average repeat XP is ~17.3 → roughly **21–23 catches per level**, same 5 fish, same two
-  minigames (Snap Strike + The Haul) until Starweave Bar at Lv 7.
-- **Coralwake** unlocks at Lv 3, but the run never left Millpond because the game only
-  *announces* the realm; the player must remember to open Atlas → click Coralwake → Travel.
-  Its primary bait (Reef Shrimp) costs 180 coins, and its secondary bait (Glowbug) is Lv 4.
-- **Shop at Lv 1** renders all 7 rods (costs up to 32,000) and all 15 baits (costs up to
-  6,200) even though most are locked for many levels.
+- Species visits: Pond Minnow 15, Bluegill Bully 18, Reedwhisker Dace 1, Amberfin Roach 1.
+- Minigames: Tap 17, Mash 18 (all six levels still fall back to basics until Lv 7).
+- Tangles/cast failures: **0 / 0**.
+- First result card (Lv 1): XP 92, 11 coins, **Sell only** — Keep/Release/Postcard/Remember
+  remain hidden until Creel (Lv 6) / Journal (Lv 4).
+- Level-up popups:
+  - Lv 2: `World Atlas` + **50 coins**
+  - Lv 3: `New realm: Coralwake Shallows` + **Starter bait: Reef Shrimp** + **Travel now** + **75 coins**;
+    bait auto-switched to Reef Shrimp.
+  - Lv 4: `Angler's Journal + daily goals` + **100 coins**
+- Next-unlock labels observed: `Next Lv 2: World Atlas` → `Next Lv 3: Coralwake Shallows` →
+  `Next Lv 4: Angler's Journal + daily goals` → `Next Lv 5: Lure twitching...` →
+  `Next Lv 6: Creel, Keep/Release & Postcards`.
 
-### Total scale for completionists
+### Guided Coralwake probe
 
-- XP to Lv 42: **~37,786**.
-- First-catch XP from all 96 species (base + discovery): **~22,659**, leaving ~15,100 repeat XP.
-- Coin sinks: **~29,450** for all baits + **~58,830** for all rods = **~88,280 coins**
-  (plus rod upgrades, cooking/crafting).
+- After Lv 4, opened Atlas → selected Coralwake → **Travel** button worked; arrived in Coralwake
+  with Reef Shrimp already owned/equipped.
+- 10 real-timer catches with Reef Shrimp: **Dart 8, Wrasse 1, Goby 1** (3 new species,
+  compendium 4 → 7), levelled to **Lv 5 (311 XP)**.
+- Minigames: Tap 9, Mash 1. Next unlock shown: `Next Lv 6: Creel, Keep/Release & Postcards`.
+- Snags: 0 tangles; 4 snags active once Lv ≥ 3.
+
+---
+
+## Progression data audit (current build)
+
+- **XP curve:** Lv 1–6 = `140 / 160 / 220 / 280 / 320 / 350`; from Lv 7
+  `floor(270 + 10·level^1.35)` (Lv 7 408, Lv 8 435, Lv 20 840, Lv 30 1,256, Lv 39 1,675, Lv 42 1,823).
+- **Total XP to Lv 42:** **37,557** (down from 37,786).
+- **First-catch XP across all 96 species:** **22,659** raw base + 80 discovery
+  (~25,458 at average quality), leaving **~12,100 repeat XP** (down from ~15,100).
+- **Coin sinks:** **88,280** total (baits 29,450 + rods 58,830); level-up rewards add
+  22,550 coins across Lv 2–42, plus realm milestones 9,000 and scaled dailies.
+- **Catchable species by level:** Lv 1 = 5, Lv 2 = 6, Lv 3 = 11, Lv 4 = 12, Lv 5–6 = 13,
+  Lv 7 = 14, Lv 8 = 20, Lv 9 = 21, Lv 10 = 22.
+- **Played minigame pool by level:** Lv 1–6 = Tap + Mash only (locked styles fall back to
+  basics); Lv 7 adds Bar, Lv 9 Aim, Lv 11 Tension, Lv 13 Rhythm, Lv 14 Duel, Lv 16 Tug, Lv 19 Trace.
+- **Daily/reward scaling:** `1 + 5% × (level − 1)` — Lv 30 = 2.45× (goal 294c/196 XP,
+  order 466c/257 XP, derby 735c/392 XP estimated; nursery roe 72c/18 XP per egg).
+- **Derby:** up to **3 scored runs/day**, best score submitted to the shared leaderboard.
+- **Mastery past Lv 42:** need `500 + 280 × rank` (rank 1 780, rank 2 1,060, rank 5 1,900).
+- **Pity:** Mythic drought counter raises tier-4 odds by up to 3× at 100 non-mythic catches;
+  Shadow drought counter raises Shadow weight by up to 3× at 200 non-Shadow catches.
+  Base variant odds with Bamboo Rod: Normal 92.46%, Iridescent 3.22%, Golden 2.81%,
+  Albino 1.11%, Shadow **0.40%** (max-pity Shadow ~1.20%).
+- **Unlock schedule:** still exactly one shown unlock per level from Lv 2 to Lv 42 (41 total).
 
 ---
 
 ## Persona 1 — Casual / short attention span
 
-**Likely stop point: Lv 1–2, roughly 3–8 minutes in, after ~5–12 catches.**
+**Updated likely stop point: Lv 4–5, roughly 4–8 minutes in (about 35–50 catches, or ~8–11
+minutes with real minigames).**
 
-**Why they stop**
+**What improved**
 
-1. **The first 5 minutes show only two fish and two minigames.** Minnow and Bluegill are the
-   only catchable fish at Lv 1–2, so every catch feels identical; the two available minigames
-   (ring click and mash) get stale quickly.
-2. **The Lv 2 → 3 wall is invisible.** After the Atlas unlock popup, the XP bar only says
-   `0 / 200 XP`; nothing says "Lv 3 unlocks Coralwake" or how many catches remain. At ~10 XP
-   per catch, 200 XP is a long silent grind with no new toy.
-3. **First-catch payoff is thin.** The Lv 1 result has only Sell (no Keep/Release/Postcard)
-   and no fanfare beyond a "new species" badge; getting paid 5–10 coins does not yet buy the
-   60-coin Red Grub or 180-coin Fiberglass Rod.
-4. **A random Lv 1 snag can tangle the line** while the player is still learning to cast;
-   hotspots are gone, but snags still interrupt the first casts.
-5. **Shop is a wall of future gear** (7 rods, 15 baits, prices up to 32,000) before the
-   player has even caught three fish.
+- Lv 1 has **5 catchable species** instead of 2; the baseline shallow-cast run still discovered
+  4 species (Dace/Amberfin appeared as rare off-depth catches).
+- The silent Lv 2 → 3 wall is gone: the XP bar always names the next unlock, and Lv 3 arrives
+  on catch 6 in this run thanks to new-species XP.
+- Lv 3 unlock is now **actionable**: free Reef Shrimp, auto-equipped bait, and a **Travel now**
+  button. The Coralwake probe immediately caught 3 new species and reached Lv 5.
+- **+50/+75/+100 coin** level rewards make early shop purchases feel reachable; shop at Lv 1
+  no longer shows 7 rods and 15 baits.
+- **No Lv 1 snags**, so the first casts cannot tangle.
 
-**What would keep them**
+**What still stops them**
 
-- Show **"Next unlock: Coralwake Shallows at Lv 3"** directly on the XP bar or under the
-  level badge (plus a progress marker), so the next reward is always visible.
-- Make Lv 1–3 denser: at least 3–4 catchable species in Millpond from the start (or decouple
-  fish availability from the style-unlock level so Dace/Carp/Amberfin can appear before their
-  special minigame unlocks, or give Millpond more tap/mash fish).
-- Smooth the Lv 2 → 3 requirement (or boost repeat-catch XP / first-time species XP slightly).
-- Give a small **level-up coin reward** or a free sample of the new realm's bait when a realm
-  unlocks so the first Coralwake trip can actually target its fish.
-- Add a clear **Travel** button to the "New realm" level-up card / toast.
-- Disable snags at Lv 1 (or until Fishing Spots/Line Tension) and simplify the early shop to
-  owned/next rod + current-realm bait instead of the whole catalogue.
+1. **Only Tap and Mash for the first six levels.** More species are catchable, but every one
+   still plays as basics until Starweave Bar at Lv 7 — 35–60 repeats of the same two inputs.
+2. **Lv 1 result card is still sell-only** and lacks the postcard/remember-choice payoff; first
+   catches pay 6–15 coins, so the 60-coin Red Grub is a few catches away, not immediate.
+3. **Lv 2 → 7 is still a long wait for a third minigame** unless the player self-motivates with
+   Atlas/Journal/Creel.
+
+**Best next lever:** move one early style unlock (e.g. Starweave Bar to Lv 4–5) or let some
+Lv 1–6 fish use an early simplified Bar/Aim variant so the played minigame pool grows before Lv 7.
 
 ---
 
 ## Persona 2 — Hardcore / completionist grinder
 
-**Likely stop point: early commit, then after finishing the 96-species / Lv 42 / achievement
-list (or at the Lv 4–6 content drought before committing to the long haul).**
+**Updated likely stop point: after finishing the 96-species / Lv 42 / achievement list; early
+game is no longer the main quit point.**
 
-**Why they stop**
+**What improved**
 
-1. **The early game doesn't respect their time.** Even a grinder has to push through 19
-   repeat catches at Lv 2 and ~65+ repeat catches across Lv 4–6 with only two minigames and
-   five fish before the game opens up at Lv 7–8. That is the first real quit point.
-2. **Manual loop friction for hundreds of catches.** No auto-cast / repeat-cast / auto-sell
-   or faster animation option; every catch needs a hold-release, a 3–6s wait, a hook click,
-   a minigame, a result choice and a popup dismissal. At high levels they still need ~15k
-   repeat XP plus all 12 mythics, rare variants and 88k coins.
-3. **Daily rewards don't scale.** Daily goals, Inn Orders and the Derby give fixed early-game
-   coins/XP that are negligible at Lv 30+ (a daily goal gives ~80–220 XP against a 1,500+ XP
-   level requirement) — they feel like chores with no reward.
-4. **Variant / rare hunts have no bad-luck protection.** Shadow variant is ~1% per catch at
-   best (Golden ~4%); mythics are ~10% on a deep Spirit cast, but streaks of 30+ casts are
-   normal. There is no pity counter or record of dry streaks.
-5. **Nothing after the finish line.** Once Lv 42 and all 96 species (plus 21 achievements)
-   are done, the only loop left is one scored Derby per day and cosmetic tank roe. The
-   endgame modal says "keep fishing forever", but there is no paragon/mastery track,
-   prestiged rod, new game+, or permanent record board to chase.
-6. **Creel management gets tedious.** 24 slots + Keep/Sell/Release on every catch + cooking
-   and crafting recipes with sub-menus; hardcore wants auto-sell / bulk filters.
+- Lv 4–6 now offers 12–13 catchable species across two realms, and Lv 7–8 jumps to 14–20.
+- Daily/quest/order/derby rewards scale to **2.45× at Lv 30**; nursery roe scales with level.
+- **Mastery ranks** exist past Lv 42, and the HUD swaps to `Mastery N · xp / need XP`.
+- **Comfort settings**: remember result choice, auto-sell repeated Commons, Quick Fishing
+  (−35% bite wait), and **Claim all ready** for daily goals.
+- **3 Derby runs/day**, best score counts; **pity counters** visible in the Journal Log and
+  actually improve Mythic/Shadow odds.
+- Starter bait is free for every newly unlocked realm, removing a hidden coin tax on progress.
+- Level-up coins (22,550 total) + milestones trim the 88,280 coin sink.
 
-**What would keep them**
+**What still stops them**
 
-- Add a **quick/auto mode** (remember last choice for results; auto-sell common fish; faster
-  fight animation or "resolve" option) as an unlock/accessibility setting.
-- Scale **daily goal / order / Derby XP & coins with level or realm** and add a repeatable
-  **endgame mastery bar** (e.g., Angler Rank/paragon after Lv 42 with cosmetic/title rewards).
-- Add a **pity counter** for mythics/variants (visible "casts since last mythic") or a
-  targeted "legend lure" mechanic.
-- Offer **multiple Derby attempts** (best score counts) or a practice mode; add lifetime
-  records per species/realm (biggest, most variants, perfect runs).
-- Keep early walls short so the grind starts after the game has already shown its variety.
+1. **Manual loop friction remains** for hundreds of catches: Quick Fishing shortens waits but
+   fights/results still need input; auto-sell only skips *repeated* catches, and there are no
+   bulk Creel/crafting/selling filters.
+2. **Pity is narrow:** only Mythic and Shadow have drought protection; Golden (2.81%) and
+   Albino (1.11%) have none, and Shadow base odds are only 0.40% (~1.2% at max pity).
+3. **Mastery has no rewards** beyond the bar and toast — no titles, cosmetics, rods, or
+   visible lifetime rank; endgame still rests mainly on 3 Derby runs and completion records.
+4. **Long-tail repeat XP is still ~12,100** after first catches, though down from ~15,100.
+
+**Best next lever:** give Mastery ranks small cosmetic/title rewards (and maybe permanent luck
+or coin bonuses) and add a bulk-creel action; extend pity to Golden/Albino or show a
+"next variant" milestone.
 
 ---
 
 ## Persona 3 — Regular Joe / plays until it feels like a chore
 
-**Likely stop point: Lv 4–6, or around Lv 10–14 when utility unlocks and dailies pile up.**
+**Updated likely stop point: Lv 5–7 (minigame repetition) or Lv 10–17 (optional-system sprawl).**
 
-**Why they stop**
+**What improved**
 
-1. **Same Lv 4–6 drought as the others:** three levels in a row with no new fish, no new
-   minigame, and 20+ catches per level. Even if they push past Lv 2 → 3 via Coralwake, the
-   game stops giving new toys right after unlocking Journal/Lure/Creel.
-2. **Unlock cadence becomes uneven.** Popups at Lv 4 (Journal), Lv 5 (Lure), Lv 6 (Creel)
-   are utility/inventory features, while new fish/realm/minigame milestones are what feel
-   like rewards. Lv 10 gives an **info chip** (weather/time) and Lv 12 gives **Fishing Spots**
-   — useful, but they don't feel like a new experience.
-3. **Decision fatigue:** every catch asks Sell / Keep / Release, every level introduces a new
-   panel/tab/shop section (cooking, crafting, techniques, traps, orders, derby, tank roe),
-   and the Journal gains Goals + Inn Orders + Rumor Board + Derby. By Lv 17+ the game can
-   feel like a checklist of dailies rather than fishing.
-4. **Daily chores:** 2–3 daily goals, 1–2 Inn Orders, a once-a-day Derby, crab pots, tank roe
-   and festival calendars all accumulate. Missing a day loses rewards but the rewards are
-   small.
-5. **Bait/coin friction:** buying the right bait for a new realm (180 / 420 / 800+ coins) is
-   a hidden tax before the new fish feel available; if they wander into Coralwake with
-   Worm, most catches are off-bait.
+- The old **Lv 4–6 content drought is gone**: every level adds species (12 / 13 / 13), and
+  Lv 3 already opens a second realm with 5 catchable fish and a free primary bait.
+- Unlock cadence remains strictly one item per level; the HUD says exactly what is next, so
+  utility unlocks no longer feel like a surprise panel dump.
+- Travel is one click from the Lv 3 popup; the shop only shows owned/next rod and unlocked
+  baits (2 rods + 2 baits at Lv 1, with clear "more unlock" notes).
+- Decision fatigue is lower: Settings at Lv 4 offers repeat-catch preference, auto-sell
+  Commons and Quick Fishing; **Claim all ready** batches daily rewards; snags wait until Lv 3.
+- New realms grant their primary bait for free (e.g. Reef Shrimp at Lv 3 instead of 180 coins).
 
-**What would keep them**
+**What still stops them**
 
-- Make Lv 4–6 each add **actual fishing variety** (fish or a new minigame), not only panels.
-- Add a **"remember my result choice"** setting / auto-sell common; make Keep/Sell/Release
-  optional after the first few catches.
-- Auto-claim or one-click **Claim All** for daily goals/orders; scale their rewards with
-  level; put optional activities behind a "More" menu so the core loop stays calm.
-- Label every level unlock with a clear **next step button** (e.g., "Travel", "Try a cast",
-  "Open Journal") so utility unlocks don't feel empty.
-- Give a small **level-up coin bonus** or bait discount on realm unlock so the new realm's
-  bait is affordable on day one.
+1. **Lv 4–6 adds panels, not new minigames:** Journal, Lure, Creel — then Bar only at Lv 7.
+   The species variety is real, but the moment-to-moment fight still repeats Tap/Mash.
+2. **Optional systems still pile up from Lv 17 onward:** goals (2–3), Inn Orders, Derby
+   (3 runs), crab pots, nursery roe, seasons/festivals, cooking, crafting, techniques, rumor
+   board — all visible, with no "hide optional activities" or compact mode.
+3. **Secondary realm bait remains a coin gate** (Glowbug 420c, etc.), and off-bait catches in
+   a new realm still feel diluted.
+
+**Best next lever:** add an "Optional" / compact toggle for later systems and move one new
+minigame to Lv 4–6; consider discounting a realm's secondary bait for a few casts after unlock.
 
 ---
 
-## Priority fixes (shared pain points)
+## Shared priority fixes after Round 2
 
-1. **Fix the Lv 1–6 content desert and XP walls** — biggest drop-off for all three personas.
-   Options: decouple fish species from style unlock levels so more fish are catchable in
-   Millpond/Coralwake early, move Bar/Aim/Tension earlier, and/or lower early XP (especially
-   Lv 2→3 and Lv 4–6) / boost repeat-catch XP.
-2. **Make realm unlocks actionable** — add a "Travel now" button on the level-up popup/toast,
-   and grant/cheapen the new realm's starter bait (or a level-up coin reward).
-3. **Show next unlock on the XP bar** — `Next: Coralwake Shallows · Lv 3` removes the silent
-   200 XP wall at Lv 2.
-4. **Simplify the early shop** — hide or collapse locked rods/baits beyond the next tier and
-   current/next realm; don't show 32,000-coin rods at Lv 1.
-5. **Reduce repetitive friction** — remember result choice / auto-sell toggle, quick-claim
-   dailies, and no Lv 1 snags.
-6. **Give the endgame grinder a track and speed** — post-Lv 42 mastery, scaled daily rewards,
-   pity counters, and optional quicker catch resolution.
+1. **Early minigame variety** — Lv 1–6 still plays only Tap/Mash; unlock one more style earlier
+   or vary early fish mechanics.
+2. **Mastery rewards** — give post-42 ranks a tangible title/cosmetic/permanent bonus.
+3. **Pity coverage** — extend to Golden/Albino or add a visible variant-milestone track.
+4. **Bulk creel / optional-system controls** — bulk sell/cook/craft, and a way to declutter
+   Journal/Daily checklist for players who want a calmer loop.
+5. **Secondary bait access** — cheap/free sample of a new realm's secondary bait on unlock, or
+   a short discount window.
+
+---
+
+## Stop-point summary
+
+| Persona | Round 1 stop point | Round 2 stop point |
+| --- | --- | --- |
+| Casual | Lv 1–2 (~3–8 min, 5–12 catches) | **Lv 4–5 (~4–11 min, 35–50 catches)** |
+| Hardcore | Lv 4–6 drought / endgame | **After full completion (96 species / Lv 42)** |
+| Regular Joe | Lv 4–6 drought / Lv 10–14 sprawl | **Lv 5–7 repetition / Lv 10–17 sprawl** |
+
+The biggest drop-off has shifted from "nothing new to catch" to "same two minigames until
+Lv 7" and "optional systems stack up later" — both narrower, later problems than Round 1.
