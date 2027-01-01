@@ -21,11 +21,11 @@ html, body {
   transform-origin: center center;
   overflow: hidden;
   background: #05070d;
-  border-radius: 6px;
-  box-shadow: 0 30px 90px rgba(0, 0, 0, .75), 0 0 0 1px rgba(127, 232, 255, .08);
+  border-radius: 0;
+  box-shadow: none;
 }
 
-#game { position: absolute; left: 0; top: 0; display: block; width: 1280px; height: 720px; touch-action: none; -webkit-user-drag: none; }
+#game { position: absolute; left: 0; top: 0; display: block; width: 100%; height: 100%; touch-action: none; -webkit-user-drag: none; }
 button, .chip, .tab, .fish-card, .realm-card { -webkit-tap-highlight-color: transparent; }
 
 #hud { position: absolute; inset: 0; pointer-events: none; z-index: 5; transition: opacity .28s ease; }
@@ -533,3 +533,78 @@ button.secondary:hover { color: #fff; border-color: rgba(127, 232, 255, .7); box
   background: rgba(0, 0, 0, .85); color: #ff8a9a; font: 12px/1.4 monospace;
   white-space: pre-wrap;
 }
+
+/* ============================================================
+   PORTRAIT / MOBILE REFLOW
+   The stage keeps its logical 640px width in portrait; these rules
+   compact the HUD, make modals single-column/scrollable and give
+   touch controls more room.
+   ============================================================ */
+.portrait .topbar {
+  padding: 8px 8px 16px; gap: 5px;
+  align-items: center;
+}
+.portrait .lvl { gap: 6px; }
+.portrait .lvl-badge { width: 36px; height: 36px; font-size: 16px; border-width: 2px; }
+.portrait .lvl-info { width: 92px; }
+.portrait .lvl-title { font-size: 9px; letter-spacing: 1px; }
+.portrait .lvl-title b { font-size: 10px; margin-left: 2px; }
+.portrait .xpbar { height: 6px; margin-top: 2px; }
+.portrait .xp-text { display: none; }
+.portrait .chips { display: none; }
+.portrait .topbtns { gap: 4px; }
+.portrait .topbtns button {
+  height: 42px; padding: 0 9px; font-size: 14px; letter-spacing: .2px; border-radius: 9px;
+}
+.portrait #muteBtn { width: 42px; height: 42px; padding: 0; font-size: 16px; }
+.portrait .bottombar { padding: 9px 5px 8px; }
+.portrait #baitRail {
+  flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto;
+  max-width: calc(100% - 4px); gap: 6px; padding: 3px 2px 6px;
+  -webkit-overflow-scrolling: touch; scrollbar-width: none;
+}
+.portrait #baitRail::-webkit-scrollbar { display: none; }
+.portrait .rod-chip, .portrait .bait-chip { flex: none; font-size: 15px; padding: 8px 12px; }
+.portrait .rod-chip span { font-size: 11px; }
+.portrait .bait-chip i { width: 10px; height: 10px; }
+
+/* modals */
+.portrait .sheet {
+  width: calc(100% - 16px); max-height: calc(100% - 16px);
+  padding: 14px 14px 16px; border-radius: 16px;
+}
+.portrait .sheet-result, .portrait .sheet-help { width: calc(100% - 18px); }
+.portrait .modal-head h2 { font-size: 24px; }
+.portrait .xbtn { width: 38px; height: 38px; font-size: 16px; }
+.portrait .atlas-layout { grid-template-columns: 1fr; }
+.portrait .realm-grid { grid-template-columns: 1fr 1fr; max-height: 280px; }
+.portrait .realm-detail { position: static; }
+.portrait .sheet-compendium { width: calc(100% - 16px); height: calc(100% - 16px); }
+.portrait .sheet-compendium .comp-layout {
+  grid-template-columns: 1fr;
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1.05fr);
+}
+.portrait .comp-layout { grid-template-columns: 1fr; }
+.portrait .detail { position: static; }
+.portrait .fish-grid { max-height: 300px; grid-template-columns: repeat(auto-fill, minmax(94px, 1fr)); }
+.portrait .sheet-compendium .fish-grid { max-height: none; }
+.portrait .shop-cols { grid-template-columns: 1fr; max-height: none; }
+.portrait .tank-layout { grid-template-columns: 1fr; }
+.portrait .tank-grid { grid-template-columns: repeat(3, 1fr); max-height: 240px; }
+.portrait .help-styles { grid-template-columns: 1fr; }
+.portrait .stat-grid { grid-template-columns: repeat(2, 1fr); }
+.portrait .sheet .lore, .portrait .sheet .si-desc, .portrait .sheet .d-lore,
+.portrait .sheet .help, .portrait .sheet .rd-desc, .portrait .sheet .rd-lore { font-size: 15px; }
+.portrait .sheet .si-head b, .portrait .sheet .realm-name, .portrait .sheet .fc-name { font-size: 14px; }
+.portrait .sheet .realm-tag, .portrait .sheet .realm-meta, .portrait .sheet .d-rows span,
+.portrait .sheet .d-rows b, .portrait .sheet .rd-meta span, .portrait .sheet .si-stats span,
+.portrait .sheet .help-style em, .portrait .sheet .help-style b { font-size: 13px; }
+.portrait .sheet .tabs .tab { font-size: 14px; padding: 8px 13px; }
+.portrait .sheet .stat-grid b { font-size: 15px; }
+.portrait .sheet .result h2 { font-size: 32px; }
+.portrait .sheet .result-sub { font-size: 13px; }
+.portrait button.primary, .portrait button.secondary { font-size: 16px; padding: 13px 16px; }
+.portrait .sheet .d-rows b.small { font-size: 14px; }
+.portrait .sheet .help-foot { font-size: 13px; }
+.portrait .travel-name { font-size: 38px; }
+.portrait .travel-lore { font-size: 15px; }

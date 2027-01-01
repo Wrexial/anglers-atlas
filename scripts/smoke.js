@@ -24,7 +24,7 @@ const CHROME_CANDIDATES = [
   fs.mkdirSync(shotsDir, { recursive: true });
   fs.mkdirSync(extraDir, { recursive: true });
   // Curated README screenshots are refreshed in shots/; everything else goes to git-ignored smoke-out/.
-  const CURATED = new Set(['01-idle.png', '02-atlas.png', '03-compendium.png', '04-shop.png', '05-help.png', '06-fight-tap.png', '11-fight-rhythm.png', '13-fight-duel.png', '14-fight-mythic.png', '15-result.png', '18-tank.png', 'travel.png']);
+  const CURATED = new Set(['01-idle.png', '02-atlas.png', '03-compendium.png', '04-shop.png', '05-help.png', '06-fight-tap.png', '11-fight-rhythm.png', '13-fight-duel.png', '14-fight-mythic.png', '15-result.png', '18-tank.png', 'mobile-portrait.png', 'travel.png']);
   const shot = (name) => path.join(CURATED.has(name) ? shotsDir : extraDir, name);
 
   const errors = [];
@@ -216,7 +216,10 @@ const CHROME_CANDIDATES = [
 
   // Cast until the game-time power meter reaches the target (robust to slow headless FPS).
   async function castAt(targetPower) {
-    await page.mouse.move(640, 420);
+    await castAtXY(640, 420, targetPower);
+  }
+  async function castAtXY(x, y, targetPower) {
+    await page.mouse.move(x, y);
     await page.mouse.down();
     await until(p => window.AA.mode === 'charge' && window.AA.power >= p, 5000, 25, targetPower);
     await page.mouse.up();
@@ -430,6 +433,81 @@ const CHROME_CANDIDATES = [
     await new Promise(res => setTimeout(res, 750));
     await page.screenshot({ path: shot('realm-' + r + '.png') });
   }
+
+  // --- responsive layout: wide venetian extension, portrait mobile rework ---
+  async function stageFitInfo() {
+    return page.evaluate(() => {
+      const s = document.getElementById('stage').getBoundingClientRect();
+      const c = document.getElementById('game').getBoundingClientRect();
+      const de = document.documentElement;
+      return {
+        view: [de.clientWidth, de.clientHeight],
+        stage: [Math.round(s.left), Math.round(s.top), Math.round(s.width), Math.round(s.height)],
+        canvas: [Math.round(c.width), Math.round(c.height)],
+        portrait: document.getElementById('stage').classList.contains('portrait'),
+        layout: window.AA.layout
+      };
+    });
+  }
+  const fits = (info) => Math.abs(info.stage[0]) <= 1 && Math.abs(info.stage[1]) <= 1 &&
+    Math.abs(info.stage[2] - info.view[0]) <= 1 && Math.abs(info.stage[3] - info.view[1]) <= 1 &&
+    Math.abs(info.canvas[0] - info.view[0]) <= 1 && Math.abs(info.canvas[1] - info.view[1]) <= 1;
+
+  // wide desktop (21:9-ish): height stays 720, scene extends sideways with ox > 0
+  await page.setViewport({ width: 1920, height: 820, deviceScaleFactor: 1 });
+  await new Promise(r => setTimeout(r, 700));
+  await page.evaluate(() => { window.AA.forceRealm('millpond'); });
+  await new Promise(r => setTimeout(r, 500));
+  const wideInfo = await stageFitInfo();
+  console.log('WIDE:', JSON.stringify({ fit: fits(wideInfo), portrait: wideInfo.portrait, layout: wideInfo.layout }));
+  await page.screenshot({ path: shot('wide-idle.png') });
+
+  // phone portrait: fills the viewport, reflows scene + HUD, cast/fight still work
+  await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await new Promise(r => setTimeout(r, 700));
+  await page.evaluate(() => { window.AA.forceRealm('millpond'); });
+  await new Promise(r => setTimeout(r, 500));
+  const portraitInfo = await stageFitInfo();
+  await page.screenshot({ path: shot('mobile-portrait.png') });
+  // cast with a real pointer hold in portrait logical space
+  await castAtXY(195, 430, 0.5);
+  await until(() => window.AA.mode === 'wait', 6000);
+  await page.evaluate(() => window.AA.skipWait());
+  await until(() => window.AA.mode === 'bite', 4000);
+  for (let k = 0; k < 3; k++) {
+    await page.mouse.click(195, 430);
+    await new Promise(r => setTimeout(r, 320));
+    if ((await page.evaluate(() => window.AA.mode)) !== 'bite') break;
+  }
+  await until(() => window.AA.mode === 'fight', 3000);
+  const portraitFight = await page.evaluate(() => ({ mode: window.AA.mode, mini: window.AA.mini && window.AA.mini.constructor.name }));
+  await page.screenshot({ path: shot('portrait-fight.png') });
+  await page.evaluate(() => window.AA.winFight());
+  await until(() => !!document.getElementById('resultContinue'), 3000);
+  await page.screenshot({ path: shot('portrait-result.png') });
+  await page.evaluate(() => window.AA.closeModal());
+  await new Promise(r => setTimeout(r, 250));
+  // portrait modals fit inside the stage
+  await page.evaluate(() => window.AA.openModal('compendium'));
+  await new Promise(r => setTimeout(r, 450));
+  const portraitModal = await page.evaluate(() => {
+    const sh = document.getElementById('sheet').getBoundingClientRect();
+    const de = document.documentElement;
+    return { w: Math.round(sh.width), h: Math.round(sh.height), fitsW: sh.left >= -1 && sh.right <= de.clientWidth + 1 };
+  });
+  await page.screenshot({ path: shot('portrait-compendium.png') });
+  await page.evaluate(() => window.AA.closeModal());
+  await new Promise(r => setTimeout(r, 200));
+  console.log('PORTRAIT:', JSON.stringify({ fit: fits(portraitInfo), portrait: portraitInfo.portrait, layout: portraitInfo.layout, fight: portraitFight, modal: portraitModal }));
+
+  // tablet portrait + short landscape mobile still fill the viewport
+  await page.setViewport({ width: 768, height: 1024, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await new Promise(r => setTimeout(r, 500));
+  const tabletInfo = await stageFitInfo();
+  await page.setViewport({ width: 844, height: 390, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await new Promise(r => setTimeout(r, 500));
+  const landInfo = await stageFitInfo();
+  console.log('TABLET-LANDSCAPE:', JSON.stringify({ tablet: { fit: fits(tabletInfo), portrait: tabletInfo.portrait, vw: tabletInfo.layout.vw, vh: tabletInfo.layout.vh }, landscape: { fit: fits(landInfo), portrait: landInfo.portrait, vw: landInfo.layout.vw, vh: landInfo.layout.vh } }));
 
   console.log('ERRORS:', errors.length ? errors.join('\n') : 'none');
   await browser.close();

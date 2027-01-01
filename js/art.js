@@ -1482,11 +1482,15 @@
     g.restore();
   }
 
-  function drawDock(g, realm, P) {
+  function drawDock(g, realm, P, dx, dy, bh) {
+    dx = dx || 0; dy = dy || 0;
+    const legH = Math.max(156, (bh || H) - 566 + 2);
+    g.save();
+    g.translate(dx, dy);
     const wood = '#3a2a1c', woodD = '#231812', woodL = '#6a4e33';
     for (const px of [58, 196, 332]) {
-      g.fillStyle = woodD; g.fillRect(px - 7, 566, 14, 156);
-      g.fillStyle = rgba(P.accent, 0.14); g.fillRect(px - 7, 566, 4, 156);
+      g.fillStyle = woodD; g.fillRect(px - 7, 566, 14, legH);
+      g.fillStyle = rgba(P.accent, 0.14); g.fillRect(px - 7, 566, 4, legH);
     }
     const dg = g.createLinearGradient(0, 552, 0, 598);
     dg.addColorStop(0, woodL); dg.addColorStop(0.28, wood); dg.addColorStop(1, woodD);
@@ -1517,11 +1521,14 @@
     g.beginPath(); g.moveTo(176, 470); g.quadraticCurveTo(180, 456, 170, 450); g.stroke();
     g.beginPath(); g.moveTo(188, 508); g.lineTo(186, 550); g.stroke();
     g.restore();
+    g.restore();
   }
 
-  function makeBackground(realm) {
-    const c = makeCanvas(W, H);
-    const g = c.getContext('2d');
+  // Paints the 1280-wide landscape scene onto g. `bh` allows extending the water
+  // downward for taller-than-16:9 viewports; opts controls dock + vignette so a
+  // wide viewport can mirror clean edges before the dock is stamped on top.
+  function paintLandscape(g, realm, bh, opts) {
+    opts = opts || {};
     const P = realm.pal, m = realm.motif;
     const R = mulberry32(hashStr(realm.id + '-bg'));
 
@@ -1701,9 +1708,9 @@
     farSilhouette(g, realm, R, P);
 
     // water
-    gr = g.createLinearGradient(0, HORIZON, 0, H);
+    gr = g.createLinearGradient(0, HORIZON, 0, bh);
     gr.addColorStop(0, P.waterA); gr.addColorStop(0.42, P.waterB); gr.addColorStop(1, P.waterC);
-    g.fillStyle = gr; g.fillRect(0, HORIZON, W, H - HORIZON);
+    g.fillStyle = gr; g.fillRect(0, HORIZON, W, bh - HORIZON);
 
     // horizon glow
     gr = g.createLinearGradient(0, HORIZON - 10, 0, HORIZON + 38);
@@ -1711,8 +1718,9 @@
     g.fillStyle = gr; g.fillRect(0, HORIZON - 10, W, 48);
 
     // wave streaks
-    for (let i = 0; i < 80; i++) {
-      const y = HORIZON + 8 + Math.pow(R(), 1.35) * (H - HORIZON - 16);
+    const waveN = Math.round(80 * Math.max(1, (bh - HORIZON) / (H - HORIZON)));
+    for (let i = 0; i < waveN; i++) {
+      const y = HORIZON + 8 + Math.pow(R(), 1.35) * (bh - HORIZON - 16);
       const w = 40 + R() * 230, x = R() * W;
       g.strokeStyle = rgba(P.accent, 0.03 + R() * 0.06);
       g.lineWidth = 1 + R() * 2.4;
@@ -1735,12 +1743,119 @@
 
     // foreground
     foreProps(g, realm, R, P);
-    drawDock(g, realm, P);
+    if (opts.dock !== false) drawDock(g, realm, P, opts.dockDx || 0, opts.dockDy || 0, bh);
 
-    // vignette
-    gr = g.createRadialGradient(W / 2, H * 0.5, H * 0.36, W / 2, H * 0.5, H * 0.95);
+    if (opts.vignette !== false) drawVignette(g, W, bh);
+  }
+
+  function drawVignette(g, w, h) {
+    const gr = g.createRadialGradient(w / 2, h * 0.5, Math.min(w, h) * 0.36, w / 2, h * 0.5, Math.max(w, h) * 0.6);
     gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.44)');
-    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  }
+
+  function makeBackground(realm, opts) {
+    if (!opts) {
+      const c = makeCanvas(W, H), g = c.getContext('2d');
+      paintLandscape(g, realm, H, { dock: true, dockDx: 0, dockDy: 0, vignette: true });
+      return c;
+    }
+    const vw = opts.w || W, vh = opts.h || H;
+    const P = realm.pal;
+    if (opts.portrait) {
+      // Portrait scene: use a native-width slice of the painted landscape around
+      // the horizon, extend the sky above and the water below, and place the dock
+      // + angler at the bottom-left so the game can anchor the rod to the same hand.
+      const c = makeCanvas(vw, vh), g = c.getContext('2d');
+      const hz = opts.horizon || Math.round(vh * 0.42);
+      const oy = Math.max(0, hz - HORIZON);
+      // extended sky above the slice
+      if (oy > 0) {
+        const sg = g.createLinearGradient(0, 0, 0, oy);
+        sg.addColorStop(0, mix(P.skyA, '#000000', 0.22));
+        sg.addColorStop(1, P.skyA);
+        g.fillStyle = sg; g.fillRect(0, 0, vw, oy);
+        const m = realm.motif;
+        if (m === 'underworld' || m === 'space' || m === 'dream' || m === 'ice' || m === 'fey') {
+          const R = mulberry32(hashStr(realm.id + '-psky'));
+          const n = m === 'space' ? Math.round(vw * oy / 9000) : Math.round(vw * oy / 22000);
+          for (let i = 0; i < n; i++) {
+            const sx = R() * vw, sy = R() * oy, r = 0.5 + R() * 1.2;
+            g.fillStyle = 'rgba(255,255,255,' + (0.18 + R() * 0.55) + ')';
+            g.beginPath(); g.arc(sx, sy, r, 0, TAU); g.fill();
+          }
+        }
+      }
+      // native-width landscape slice without dock/vignette
+      const base = makeCanvas(W, H), bg = base.getContext('2d');
+      paintLandscape(bg, realm, H, { dock: false, vignette: false });
+      // per-motif slice window that keeps the sun/moon in frame and avoids
+      // cutting through big silhouettes at the edges on phone-width screens
+      const sliceStarts = {
+        pond: 400, coral: 420, marsh: 420, volcano: 400, cave: 420, ice: 400,
+        fey: 420, sky: 470, foundry: 420, underworld: 420, space: 500, dream: 400
+      };
+      const baseStart = sliceStarts[realm.motif] != null ? sliceStarts[realm.motif] : 420;
+      const srcW = Math.min(vw, W);
+      const sliceX = clamp(Math.round(baseStart + 320 - srcW / 2), 0, W - srcW);
+      const srcY = Math.max(0, -oy);
+      const drawY = Math.max(0, oy);
+      const drawH = Math.min(H - srcY, vh - drawY);
+      g.drawImage(base, sliceX, srcY, srcW, drawH * (H / H), 0, drawY, vw, drawH);
+      const yb = oy + H;
+      // extended water below the slice
+      if (yb < vh) {
+        const eg = g.createLinearGradient(0, yb, 0, vh);
+        eg.addColorStop(0, P.waterC);
+        eg.addColorStop(1, mix(P.waterC, '#000000', 0.18));
+        g.fillStyle = eg; g.fillRect(0, yb, vw, vh - yb);
+        const R = mulberry32(hashStr(realm.id + '-pwater'));
+        const extraH = vh - yb;
+        const n = Math.round(34 * Math.max(0.4, extraH / 300));
+        for (let i = 0; i < n; i++) {
+          const y = yb + 6 + R() * Math.max(1, extraH - 12);
+          const w = 30 + R() * 150, x = R() * vw;
+          g.strokeStyle = rgba(P.accent, 0.03 + R() * 0.055);
+          g.lineWidth = 1 + R() * 2;
+          g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + w / 2, y + (R() - 0.5) * 7, x + w, y); g.stroke();
+        }
+        // soft blend at the seam
+        const blend = g.createLinearGradient(0, yb - 26, 0, yb + 26);
+        blend.addColorStop(0, rgba(P.waterC, 0)); blend.addColorStop(0.5, rgba(P.waterC, 0.6)); blend.addColorStop(1, rgba(P.waterC, 0));
+        g.fillStyle = blend; g.fillRect(0, yb - 26, vw, 52);
+      }
+      // dock + angler anchored to the bottom-left
+      drawDock(g, realm, P, 0, vh - H, H);
+      drawVignette(g, vw, vh);
+      return c;
+    }
+    if (vw > W) {
+      // Wide landscape: paint the base scene clean, mirror its edges outward so
+      // the sides fill the viewport without black bars, then stamp the dock on top.
+      const ox = clamp(opts.sceneOX != null ? opts.sceneOX : Math.round((vw - W) / 2), 0, W);
+      const c = makeCanvas(vw, vh), g = c.getContext('2d');
+      const base = makeCanvas(W, vh), bg = base.getContext('2d');
+      paintLandscape(bg, realm, vh, { dock: false, vignette: false });
+      const leftW = Math.min(ox, W);
+      if (leftW > 0) {
+        g.save(); g.translate(ox, 0); g.scale(-1, 1);
+        g.drawImage(base, 0, 0, leftW, vh, 0, 0, leftW, vh);
+        g.restore();
+      }
+      g.drawImage(base, ox, 0);
+      const rightW = Math.min(vw - ox - W, W);
+      if (rightW > 0) {
+        const seam = ox + W;
+        g.save(); g.translate(seam + rightW, 0); g.scale(-1, 1);
+        g.drawImage(base, W - rightW, 0, rightW, vh, 0, 0, rightW, vh);
+        g.restore();
+      }
+      drawDock(g, realm, P, ox, 0, vh);
+      drawVignette(g, vw, vh);
+      return c;
+    }
+    const c = makeCanvas(vw, vh), g = c.getContext('2d');
+    paintLandscape(g, realm, vh, { dock: true, dockDx: 0, dockDy: 0, vignette: true });
     return c;
   }
 
@@ -1779,13 +1894,20 @@
     if (!silTexCache[sp.id]) silTexCache[sp.id] = toTexture(getSilhouetteCanvas(sp));
     return silTexCache[sp.id];
   }
-  function getBackgroundCanvas(realm) {
-    if (!bgCanvasCache[realm.id]) bgCanvasCache[realm.id] = makeBackground(realm);
-    return bgCanvasCache[realm.id];
+  function bgCacheKey(realm, opts) {
+    if (!opts) return realm.id;
+    if (opts.portrait) return realm.id + '|p' + opts.w + 'x' + opts.h + 'h' + opts.horizon;
+    return realm.id + '|l' + opts.w + 'x' + opts.h + 'o' + (opts.sceneOX || 0);
   }
-  function getBackgroundTexture(realm) {
-    if (!bgTexCache[realm.id]) bgTexCache[realm.id] = toTexture(getBackgroundCanvas(realm));
-    return bgTexCache[realm.id];
+  function getBackgroundCanvas(realm, opts) {
+    const key = bgCacheKey(realm, opts);
+    if (!bgCanvasCache[key]) bgCanvasCache[key] = makeBackground(realm, opts);
+    return bgCanvasCache[key];
+  }
+  function getBackgroundTexture(realm, opts) {
+    const key = bgCacheKey(realm, opts);
+    if (!bgTexCache[key]) bgTexCache[key] = toTexture(getBackgroundCanvas(realm, opts));
+    return bgTexCache[key];
   }
   function getGlowTexture() {
     if (!glowTex) {

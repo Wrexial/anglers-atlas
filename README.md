@@ -33,7 +33,7 @@ PixiJS is vendored at `vendor/pixi.min.js`, so the game runs offline with no ins
 | Legendary Duel | 2–3 of the above in a row |
 | Menus | ESC closes unlocked menus; `♪` toggles sound |
 
-**Mouse / touch only?** Everything is playable without a keyboard. On phones the 16:9 stage scales to fit the viewport (landscape recommended); Song of the Catch has on-screen ◀ ▶ ● buttons, and every other minigame uses tap, hold or drag.
+**Mouse / touch only?** Everything is playable without a keyboard. The stage fills the viewport on every aspect ratio — ultra-wide desktops extend the painted scene sideways, taller windows extend the water, and phones get a dedicated portrait layout with the HUD, fight card, cast controls and modals reflowed for a tall screen. Song of the Catch has on-screen ◀ ▶ ● buttons, and every other minigame uses tap, hold or drag.
 
 ## What's in it
 
@@ -55,6 +55,7 @@ PixiJS is vendored at `vendor/pixi.min.js`, so the game runs offline with no ins
 ![The Fish Tank](shots/18-tank.png)
 ![Zone travel transition](shots/travel.png)
 ![Song of the Catch on a phone](shots/mobile-rhythm.png)
+![Portrait phone layout](shots/mobile-portrait.png)
 
 ## Project layout
 

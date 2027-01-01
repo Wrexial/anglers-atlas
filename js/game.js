@@ -72,21 +72,90 @@
   const canvasEl = document.getElementById('game');
   const app = new PIXI.Application();
 
-  const BOX = { x: 360, y: 428, w: 560, h: 250 };
-  const INNER = { x: BOX.x + 24, y: BOX.y + 50, w: 512, h: 188 };
   const X_DIV1 = 250 + 0.34 * 850, X_DIV2 = 250 + 0.67 * 850;
   // Cast power sweet spot: releasing below CAST_MIN underthrows, above CAST_MAX overthrows.
   const CAST_MIN = 0.12, CAST_MAX = 0.90;
   // Chance of a double bite (two hook prompts) by fish tier: common → mythic.
   const DOUBLE_BITE_CHANCE = [0.05, 0.12, 0.35, 0.65, 0.85];
-  const HAND = { x: 214, y: 512 };
+
+  // Responsive view layout (computed in computeLayout on boot + resize).
+  // Landscape wider than 16:9 keeps 720 height and extends the painted scene
+  // sideways (ox = scene offset). Landscape taller than 16:9 extends water
+  // downward. Portrait switches to a 640-wide logical layout with a taller
+  // vertical scene, a top fight card and controls anchored near the bottom.
+  const L = {
+    portrait: false, vw: 1280, vh: 720, scale: 1, ox: 0, oy: 0,
+    sceneL: 0, sceneR: 1280, sceneT: 0, sceneB: 720, horizon: 300,
+    hand: { x: 214, y: 512 },
+    box: { x: 360, y: 428, w: 560, h: 250 },
+    inner: { x: 384, y: 478, w: 512, h: 188 },
+    castBar: { x: 440, y: 590, w: 400, h: 14 },
+    hint: { x: 640, y: 628 },
+    bgOpts: null
+  };
+  function computeLayout() {
+    const de = document.documentElement;
+    const cvw = (de && de.clientWidth) || window.innerWidth || 1280;
+    const cvh = (de && de.clientHeight) || window.innerHeight || 720;
+    const aspect = cvw / Math.max(1, cvh);
+    let vw, vh, portrait = false;
+    if (aspect < 0.95) {
+      portrait = true;
+      vw = 640; vh = 640 / aspect;
+      if (vh < 1060) { vh = 1060; vw = vh * aspect; }
+      vw = Math.round(vw); vh = Math.round(vh);
+      L.ox = 0; L.oy = 0;
+      L.horizon = Math.round(vh * 0.42);
+      L.hand.x = 214; L.hand.y = 512 + (vh - 720);
+      const bw = Math.min(560, vw - 24), bh = 250;
+      L.box.x = Math.round((vw - bw) / 2); L.box.y = 118; L.box.w = bw; L.box.h = bh;
+      L.inner.x = L.box.x + 24; L.inner.y = L.box.y + 50; L.inner.w = 512; L.inner.h = 188;
+      const cbw = Math.min(420, vw - 120);
+      L.castBar.x = Math.round((vw - cbw) / 2); L.castBar.y = vh - 410; L.castBar.w = cbw; L.castBar.h = 14;
+      L.hint.x = Math.round(vw / 2); L.hint.y = L.castBar.y + 54;
+      L.sceneL = 0; L.sceneR = vw; L.sceneT = 0; L.sceneB = vh;
+    } else {
+      if (aspect >= 16 / 9) {
+        vh = 720;
+        vw = Math.min(3840, Math.round(720 * aspect));
+      } else {
+        vw = 1280;
+        vh = Math.min(2400, Math.round(1280 / aspect));
+      }
+      L.ox = Math.round((vw - 1280) / 2); L.oy = 0;
+      L.horizon = HORIZON;
+      L.hand.x = 214; L.hand.y = 512;
+      L.box.x = 360; L.box.y = 428; L.box.w = 560; L.box.h = 250;
+      L.inner.x = 384; L.inner.y = 478; L.inner.w = 512; L.inner.h = 188;
+      L.castBar.x = 440; L.castBar.y = 590; L.castBar.w = 400; L.castBar.h = 14;
+      L.hint.x = 640; L.hint.y = 628;
+      L.sceneL = -L.ox; L.sceneR = vw - L.ox; L.sceneT = 0; L.sceneB = vh;
+    }
+    const changed = L.portrait !== portrait || L.vw !== vw || L.vh !== vh;
+    L.portrait = portrait; L.vw = vw; L.vh = vh;
+    L.scale = Math.max(cvw / vw, cvh / vh);
+    L.bgOpts = { w: vw, h: vh, portrait: portrait, horizon: L.horizon, sceneOX: L.ox };
+    return changed;
+  }
+  function castTarget(power) {
+    if (L.portrait) return { x: 190 + power * (L.vw - 290), y: L.horizon + 250 - power * 170 };
+    return { x: 250 + power * 850, y: 452 - power * 120 };
+  }
+  function castFailTarget(kind) {
+    if (L.portrait) return kind === 'under' ? { x: 160, y: L.horizon + 270 } : { x: L.vw - 18, y: L.horizon + 20 };
+    return kind === 'under' ? { x: 300, y: 470 } : { x: 1265, y: 300 };
+  }
+  function hookedAnchorY(y) {
+    return L.portrait ? Math.max(L.horizon + 26, y) : Math.min(y, 372);
+  }
 
   let time = 0;
   let realm = REALM_BY_ID[state.realm];
   let accentNum = parseInt(realm.pal.accent.slice(1), 16);
   let glowNum = parseInt(realm.pal.glow.slice(1), 16);
 
-  let world, bgSprite, ambLayer, partLayer, fxLayer, hudGfx, fightLayer, textLayer;
+  let world, sceneRoot, uiRoot, bgSprite, ambLayer, partLayer, fxLayer, hudGfx, fightLayer, textLayer;
+  let viewBuilt = false;
   let zoneLabels = [], hintText, hintPillW = 0, biteText, biteNote;
 
   // pixi scene
@@ -225,16 +294,22 @@
     shadows = []; particles = [];
     leaps = []; leapT = 3 + Math.random() * 4;
     const list = SPECIES_BY_REALM[realm.id];
+    const sceneW = L.sceneR - L.sceneL, sceneH = L.sceneB - L.sceneT;
+    const shadowMinX = L.sceneL + 40, shadowMaxX = L.sceneR - 40;
+    const shadowMinY = L.horizon + 62;
+    const shadowMaxY = L.portrait ? Math.min(L.vh - 280, L.horizon + 520) : L.vh - 90;
     for (let i = 0; i < 6; i++) {
       const idx = Math.floor(Math.random() * Math.min(list.length, 4));
       const sp = list[idx];
       const spr = new PIXI.Sprite(Art.getSilhouetteTexture(sp));
       spr.anchor.set(0.5);
-      const sc = 0.26 + Math.random() * 0.32;
+      const sc = (L.portrait ? 0.18 : 0.26) + Math.random() * (L.portrait ? 0.22 : 0.32);
       const dir = Math.random() < 0.5 ? 1 : -1;
       const sh = {
-        spr, x: 420 + Math.random() * 800, y: 372 + Math.random() * 250,
-        vx: dir * (5 + Math.random() * 11), ph: Math.random() * 6.28, dir
+        spr, x: shadowMinX + Math.random() * (shadowMaxX - shadowMinX),
+        y: shadowMinY + Math.random() * Math.max(40, shadowMaxY - shadowMinY),
+        vx: dir * (5 + Math.random() * 11), ph: Math.random() * 6.28, dir,
+        minX: shadowMinX, maxX: shadowMaxX
       };
       spr.scale.set(sc * dir, sc);
       spr.alpha = 0.3; spr.rotation = -0.05;
@@ -243,7 +318,9 @@
       shadows.push(sh);
     }
     const w = realm.weather, glow = Art.getGlowTexture();
-    for (let i = 0; i < w.count; i++) {
+    const areaFactor = clamp((sceneW * sceneH) / (1280 * 720), 0.8, 1.8);
+    const particleCount = Math.ceil(w.count * areaFactor);
+    for (let i = 0; i < particleCount; i++) {
       const spr = new PIXI.Sprite(glow);
       spr.anchor.set(0.5);
       const col = w.colors[i % w.colors.length];
@@ -251,8 +328,8 @@
       const water = w.area === 'water';
       const p = {
         spr,
-        x: Math.random() * W,
-        y: water ? HORIZON + 24 + Math.random() * (H - HORIZON - 40) : Math.random() * H,
+        x: L.sceneL + Math.random() * sceneW,
+        y: water ? L.horizon + 24 + Math.random() * (L.sceneB - L.horizon - 40) : L.sceneT + Math.random() * sceneH,
         vy: w.type === 'rise' ? -(8 + Math.random() * 26) : w.type === 'fall' ? (18 + Math.random() * 36) : 0,
         vx: w.type === 'drift' ? (Math.random() - 0.5) * 10 : (Math.random() - 0.5) * 7,
         ph: Math.random() * 6.28, tw: 0.6 + Math.random() * 1.8,
@@ -296,9 +373,12 @@
     const sc = 0.2 + Math.random() * 0.14;
     spr.scale.set(sc, sc);
     spr.alpha = 0;
-    const x0 = 430 + Math.random() * 640;
-    const span = Math.min(1160 - x0, 70 + Math.random() * 80);
-    const y0 = 392 + Math.random() * 190;
+    const xMin = L.portrait ? 120 : (L.sceneL < -20 ? L.sceneL + 90 : 420);
+    const xMax = L.portrait ? L.vw - 180 : L.sceneR - 180;
+    const x0 = xMin + Math.random() * Math.max(20, xMax - xMin);
+    const span = Math.min(L.portrait ? L.vw - 30 - x0 : L.sceneR - 60 - x0, 70 + Math.random() * 80);
+    const farY = L.portrait ? Math.min(L.vh - 320, L.horizon + 430) : L.sceneB - 80;
+    const y0 = L.horizon + 90 + Math.random() * Math.max(50, farY - (L.horizon + 90));
     const dur = 1.05 + Math.random() * 0.4;
     const arc = 62 + Math.random() * 50;
     spr.position.set(x0, y0);
@@ -314,36 +394,37 @@
     leapT -= dt;
     if (leapT <= 0) { leapT = 4.5 + Math.random() * 6; spawnAmbientLeap(); }
     for (let i = leaps.length - 1; i >= 0; i--) {
-      const L = leaps[i];
-      L.t += dt;
-      if (L.t >= L.dur) {
-        spawnRipple(L.x0 + L.span, L.y0, 44);
-        spawnSplash(L.x0 + L.span, L.y0, 6, 0xdff6ff, 0.65);
-        if (L.spr.parent) L.spr.parent.removeChild(L.spr);
+      const lp = leaps[i];
+      lp.t += dt;
+      if (lp.t >= lp.dur) {
+        spawnRipple(lp.x0 + lp.span, lp.y0, 44);
+        spawnSplash(lp.x0 + lp.span, lp.y0, 6, 0xdff6ff, 0.65);
+        if (lp.spr.parent) lp.spr.parent.removeChild(lp.spr);
         leaps.splice(i, 1);
         continue;
       }
-      const p = L.t / L.dur;
-      const vy = -Math.cos(p * Math.PI) * Math.PI * L.arc / L.dur;
-      L.spr.position.set(L.x0 + L.span * p, L.y0 - Math.sin(p * Math.PI) * L.arc);
-      L.spr.rotation = Math.atan2(vy, L.span / L.dur) * 0.85;
-      L.spr.alpha = 0.62 * Math.min(1, p * 6) * Math.min(1, (1 - p) * 6);
+      const p = lp.t / lp.dur;
+      const vy = -Math.cos(p * Math.PI) * Math.PI * lp.arc / lp.dur;
+      lp.spr.position.set(lp.x0 + lp.span * p, lp.y0 - Math.sin(p * Math.PI) * lp.arc);
+      lp.spr.rotation = Math.atan2(vy, lp.span / lp.dur) * 0.85;
+      lp.spr.alpha = 0.62 * Math.min(1, p * 6) * Math.min(1, (1 - p) * 6);
     }
     for (const s of shadows) {
       s.x += s.vx * dt;
-      if (s.x > 1340) s.x = 350;
-      if (s.x < 330) s.x = 1320;
+      if (s.x > s.maxX) { s.x = s.minX + 10; }
+      if (s.x < s.minX) { s.x = s.maxX - 10; }
       s.spr.x = s.x;
       s.spr.y = s.y + Math.sin(time * 0.7 + s.ph) * 6;
     }
+    const sceneL = L.sceneL, sceneR = L.sceneR, sceneT = L.sceneT, sceneB = L.sceneB;
     for (const p of particles) {
       if (p.type === 'rise') { p.y += p.vy * dt; p.x += Math.sin(time * 0.8 + p.ph) * 8 * dt + p.vx * 0.3 * dt; }
       else if (p.type === 'fall') { p.y += p.vy * dt; p.x += (p.vx + Math.sin(time * 0.9 + p.ph) * 16) * dt; }
       else { p.x += (p.vx + Math.cos(time * 0.3 + p.ph) * p.driftAmp * 0.4) * dt; p.y += Math.sin(time * 0.5 + p.ph) * 6 * dt; }
-      if (p.type === 'rise' && p.y < (p.water ? HORIZON + 14 : -18)) { p.y = H + 14; p.x = Math.random() * W; }
-      if (p.type === 'fall' && p.y > H + 16) { p.y = -16; p.x = Math.random() * W; }
-      if (p.x < -30) p.x = W + 24;
-      if (p.x > W + 30) p.x = -24;
+      if (p.type === 'rise' && p.y < (p.water ? L.horizon + 14 : sceneT - 18)) { p.y = sceneB + 14; p.x = sceneL + Math.random() * (sceneR - sceneL); }
+      if (p.type === 'fall' && p.y > sceneB + 16) { p.y = sceneT - 16; p.x = sceneL + Math.random() * (sceneR - sceneL); }
+      if (p.x < sceneL - 30) p.x = sceneR + 24;
+      if (p.x > sceneR + 30) p.x = sceneL - 24;
       p.spr.position.set(p.x, p.y);
       const tw = p.type === 'drift' ? (0.55 + 0.45 * Math.sin(time * p.tw + p.ph)) : (0.74 + 0.26 * Math.sin(time * p.tw * 2 + p.ph));
       p.spr.alpha = p.base * tw;
@@ -365,8 +446,8 @@
     realm = REALM_BY_ID[state.realm];
     accentNum = parseInt(realm.pal.accent.slice(1), 16);
     glowNum = parseInt(realm.pal.glow.slice(1), 16);
-    bgSprite.texture = Art.getBackgroundTexture(realm);
-    bgSprite.width = W; bgSprite.height = H;
+    bgSprite.texture = Art.getBackgroundTexture(realm, L.bgOpts);
+    bgSprite.width = L.vw; bgSprite.height = L.vh;
     if (world) world.scale.set(1);
     zoneLabels.forEach(t => { t.style.fill = realm.pal.accent; });
     rebuildAmbient();
@@ -513,9 +594,8 @@
     castFrom = { x: tipPos.x, y: tipPos.y };
     // underthrow / overthrow fails at the two ends of the power bar
     castFail = castPower < CAST_MIN ? 'under' : castPower > CAST_MAX ? 'over' : null;
-    if (castFail === 'under') castTo = { x: 300, y: 470 };
-    else if (castFail === 'over') castTo = { x: 1265, y: 300 };
-    else castTo = { x: 250 + castPower * 850, y: 452 - castPower * 120 };
+    if (castFail) castTo = castFailTarget(castFail);
+    else castTo = castTarget(castPower);
     castT = 0; mode = 'cast';
     Sound.play('cast');
   }
@@ -528,8 +608,9 @@
       save();
       if (cf === 'under') {
         Sound.play('plop'); toast('Underthrown! That barely left the bank — hold a little longer.', 'warn');
-        ripples.push({ x: 300, y: 470, t: 0, max: 0.8, maxR: 36 });
-        spawnSplash(300, 470, 5, 0xdff6ff, 0.4);
+        const uf = castFailTarget('under');
+        ripples.push({ x: uf.x, y: uf.y, t: 0, max: 0.8, maxR: 36 });
+        spawnSplash(uf.x, uf.y, 5, 0xdff6ff, 0.4);
       } else {
         Sound.play('miss'); toast('Overthrown! The bait sailed off into the weeds — release sooner.', 'warn');
       }
@@ -608,7 +689,7 @@
     hookedBaseW = clamp(104 + sp.tier * 30, 104, 224);
     const baseS = hookedBaseW / 360;
     hookedSprite.scale.set(-baseS, baseS);
-    hookedSprite.position.set(bobber.x, Math.min(bobber.y, 372));
+    hookedSprite.position.set(bobber.x, hookedAnchorY(bobber.y));
     fxLayer.addChild(hookedSprite);
     hudEl.classList.add('fighting');
     Sound.play('hook');
@@ -621,12 +702,12 @@
     panelPg = pg;
     const styleName = STYLES[sp.style].name.toUpperCase();
     const t1 = new PIXI.Text({ text: styleName, style: { fontFamily: FONT, fontSize: 17, fill: '#7fe8ff', fontWeight: 'bold', letterSpacing: 2 } });
-    t1.position.set(BOX.x + 26, BOX.y + 24); t1.anchor.set(0, 0.5);
+    t1.position.set(L.box.x + 26, L.box.y + 24); t1.anchor.set(0, 0.5);
     const tier = TIERS[sp.tier];
     const t2 = new PIXI.Text({ text: sp.name + '  •  ' + tier.name.toUpperCase(), style: { fontFamily: FONT, fontSize: 15, fill: tier.color, fontWeight: 'bold', letterSpacing: 1 } });
-    t2.anchor.set(1, 0.5); t2.position.set(BOX.x + BOX.w - 26, BOX.y + 24);
+    t2.anchor.set(1, 0.5); t2.position.set(L.box.x + L.box.w - 26, L.box.y + 24);
     c.addChild(t1); c.addChild(t2);
-    mini.view.position.set(INNER.x, INNER.y);
+    mini.view.position.set(L.inner.x, L.inner.y);
     c.addChild(mini.view);
     fightLayer.addChild(c);
   }
@@ -634,9 +715,10 @@
   function drawPanelFrame() {
     if (!panelPg || !mini) return;
     const g = panelPg; g.clear();
-    g.roundRect(BOX.x, BOX.y, BOX.w, BOX.h, 18).fill({ color: 0x0a1220, alpha: 0.9 });
-    g.roundRect(BOX.x, BOX.y, BOX.w, BOX.h, 18).stroke({ width: 2, color: 0x7fe8ff, alpha: 0.45 });
-    g.roundRect(INNER.x - 8, INNER.y - 6, INNER.w + 16, INNER.h + 12, 12).fill({ color: 0x060c16, alpha: 0.55 });
+    const box = L.box, inner = L.inner;
+    g.roundRect(box.x, box.y, box.w, box.h, 18).fill({ color: 0x0a1220, alpha: 0.9 });
+    g.roundRect(box.x, box.y, box.w, box.h, 18).stroke({ width: 2, color: 0x7fe8ff, alpha: 0.45 });
+    g.roundRect(inner.x - 8, inner.y - 6, inner.w + 16, inner.h + 12, 12).fill({ color: 0x060c16, alpha: 0.55 });
     // NOTE: no shared progress bar here anymore — each minigame draws its own
     // progress indicator inside INNER (showing it twice was redundant).
   }
@@ -1417,7 +1499,7 @@
         if (fightBubbleT <= 0 && hookedSprite) {
           fightBubbleT = 0.2;
           splashes.push({
-            x: hookedSprite.x + (Math.random() - 0.5) * 70, y: Math.min(bobber ? bobber.y : 372, 380) + Math.random() * 26,
+            x: hookedSprite.x + (Math.random() - 0.5) * 70, y: hookedAnchorY(bobber ? bobber.y : 372) + Math.random() * 26,
             vx: (Math.random() - 0.5) * 20, vy: -(18 + Math.random() * 34), life: 0.8, max: 0.8,
             col: 0xa8ecff, size: 1.6 + Math.random() * 2.6, grav: -30
           });
@@ -1441,23 +1523,24 @@
     else if (mode === 'fight') { target = -0.78 + Math.sin(time * 3.1) * 0.05; }
     rodAngle += (target - rodAngle) * Math.min(1, dt * 12);
     rodLenCur += (lenTarget - rodLenCur) * Math.min(1, dt * 10);
-    tipPos.x = HAND.x + Math.cos(rodAngle) * rodLenCur;
-    tipPos.y = HAND.y + Math.sin(rodAngle) * rodLenCur;
+    tipPos.x = L.hand.x + Math.cos(rodAngle) * rodLenCur;
+    tipPos.y = L.hand.y + Math.sin(rodAngle) * rodLenCur;
   }
 
   function drawRod(g) {
-    const dx = tipPos.x - HAND.x, dy = tipPos.y - HAND.y;
+    const hand = L.hand;
+    const dx = tipPos.x - hand.x, dy = tipPos.y - hand.y;
     const len = Math.hypot(dx, dy) || 1;
     const nx = -dy / len, ny = dx / len;
     const bend = mode === 'fight' ? 16 + Math.sin(time * 9) * 6 : mode === 'charge' ? 8 + power * 26 : 10;
-    const cx = (HAND.x + tipPos.x) / 2 + nx * bend;
-    const cy = (HAND.y + tipPos.y) / 2 + ny * bend;
-    g.moveTo(HAND.x, HAND.y); g.quadraticCurveTo(cx, cy, tipPos.x, tipPos.y);
+    const cx = (hand.x + tipPos.x) / 2 + nx * bend;
+    const cy = (hand.y + tipPos.y) / 2 + ny * bend;
+    g.moveTo(hand.x, hand.y); g.quadraticCurveTo(cx, cy, tipPos.x, tipPos.y);
     g.stroke({ width: 6, color: 0x241710, alpha: 0.96, cap: 'round' });
-    g.moveTo(HAND.x, HAND.y); g.quadraticCurveTo(cx, cy, tipPos.x, tipPos.y);
+    g.moveTo(hand.x, hand.y); g.quadraticCurveTo(cx, cy, tipPos.x, tipPos.y);
     g.stroke({ width: 2.4, color: 0xc0925a, alpha: 0.95, cap: 'round' });
-    g.circle(HAND.x - 4, HAND.y + 7, 7).fill({ color: 0x16100b, alpha: 1 });
-    g.circle(HAND.x - 4, HAND.y + 7, 3.4).fill({ color: 0x93a7bc, alpha: 1 });
+    g.circle(hand.x - 4, hand.y + 7, 7).fill({ color: 0x16100b, alpha: 1 });
+    g.circle(hand.x - 4, hand.y + 7, 3.4).fill({ color: 0x93a7bc, alpha: 1 });
     g.circle(tipPos.x, tipPos.y, 3.2).fill({ color: 0xffd166, alpha: 0.95 });
   }
 
@@ -1479,11 +1562,15 @@
     updateRod(dt);
     const g = hudGfx; g.clear();
 
+    const horizon = L.horizon;
+    const sceneL = L.sceneL, sceneR = L.sceneR;
     // water shimmer
-    for (let i = 0; i < 5; i++) {
-      const y = HORIZON + 46 + i * 82 + Math.sin(time * 0.6 + i * 1.3) * 6;
-      g.moveTo(0, y);
-      for (let x = 0; x <= W; x += 160) g.lineTo(x, y + Math.sin(x * 0.006 + time * 0.7 + i) * 7);
+    const shimmerN = L.portrait ? 6 : 5;
+    for (let i = 0; i < shimmerN; i++) {
+      const y = horizon + 46 + i * 82 + Math.sin(time * 0.6 + i * 1.3) * 6;
+      if (y > L.sceneB + 40) break;
+      g.moveTo(sceneL, y);
+      for (let x = sceneL; x <= sceneR; x += 160) g.lineTo(x, y + Math.sin(x * 0.006 + time * 0.7 + i) * 7);
       g.stroke({ width: 2 + (i % 2) * 1.5, color: accentNum, alpha: 0.05 });
     }
 
@@ -1492,8 +1579,11 @@
     const showZones = firstRealm && (mode === 'idle' || mode === 'charge' || mode === 'cast' || mode === 'wait' || mode === 'bite');
     // depth dividers
     if (showZones) {
-      for (const dx of [X_DIV1, X_DIV2]) {
-        for (let y = HORIZON + 26; y < 636; y += 28) { g.moveTo(dx, y); g.lineTo(dx, y + 12); }
+      const divs = L.portrait ? [castTarget(0.34).x, castTarget(0.67).x] : [X_DIV1, X_DIV2];
+      const gy0 = L.portrait ? horizon + 30 : HORIZON + 26;
+      const gy1 = L.portrait ? horizon + 330 : 636;
+      for (const dx of divs) {
+        for (let y = gy0; y < gy1; y += 28) { g.moveTo(dx, y); g.lineTo(dx, y + 12); }
         g.stroke({ width: 2, color: accentNum, alpha: 0.17 });
       }
     }
@@ -1520,7 +1610,7 @@
       const by = bobber.y + (bobber.dip || 0) + (mode === 'wait' ? Math.sin(time * 2.2) * 1.6 : 0);
       if (mode === 'fight' && hookedSprite) {
         const sw = Math.sin(time * 2.7) * 24 + Math.sin(time * 7.1) * 5;
-        const baseY = Math.min(bobber.y, 372);
+        const baseY = hookedAnchorY(bobber.y);
         hookedSprite.x = bobber.x + sw;
         hookedSprite.y = baseY + Math.abs(Math.sin(time * 4.2)) * -8 + 4;
         hookedSprite.rotation = Math.sin(time * 3.5) * 0.11 + Math.sin(time * 9) * 0.03;
@@ -1530,7 +1620,7 @@
         const mouthY = hookedSprite.y + 4;
         drawLine(g, tipPos.x, tipPos.y, mouthX, mouthY, 4 + Math.sin(time * 7) * 5);
         // surface splash arcs
-        const sy = Math.min(bobber.y, 392);
+        const sy = L.portrait ? bobber.y + 12 : Math.min(bobber.y, 392);
         const sw2 = Math.abs(Math.sin(time * 4.2));
         g.ellipse(hookedSprite.x, sy + 18, 24 + sw2 * 16, 7 + sw2 * 3).stroke({ width: 2, color: 0xdff6ff, alpha: 0.3 + sw2 * 0.3 });
       } else {
@@ -1558,10 +1648,10 @@
       const failing = power < CAST_MIN || power > CAST_MAX;
       const DANGER = 0xff5a6e;
       const zCol = failing ? DANGER : (power < 0.34 ? 0x5fe08a : power < 0.67 ? 0x7fe8ff : 0xb69cff);
-      const lx = 250 + power * 850, ly = 452 - power * 120;
+      const tp = castTarget(power), lx = tp.x, ly = tp.y;
       g.ellipse(lx, ly, 30 + Math.sin(time * 8) * 4, 11).stroke({ width: 2.5, color: zCol, alpha: 0.9 });
       g.ellipse(lx, ly, 8, 4).stroke({ width: 2, color: zCol, alpha: 0.8 });
-      const gx = 440, gy = 590, gw = 400;
+      const gx = L.castBar.x, gy = L.castBar.y, gw = L.castBar.w;
       g.roundRect(gx, gy, gw, 14, 7).fill({ color: 0x0a1220, alpha: 0.82 });
       g.roundRect(gx, gy, Math.max(10, gw * clamp(power, 0.03, 1)), 14, 7).fill({ color: zCol, alpha: 0.95 });
       // underthrow / overthrow fail zones on both ends of the bar
@@ -1582,19 +1672,22 @@
 
     let hint = '';
     if (!transition) {
-      if (mode === 'idle') hint = `HOLD mouse / SPACE to charge a cast  •  Bait: ${(BAITS.find(b => b.id === state.bait) || {}).name || ''}  •  Deeper casts reach rarer water`;
+      const baitName = (BAITS.find(b => b.id === state.bait) || {}).name || '';
+      if (mode === 'idle') hint = L.portrait
+        ? `HOLD / TAP to charge  •  ${baitName}`
+        : `HOLD mouse / SPACE to charge a cast  •  Bait: ${baitName}  •  Deeper casts reach rarer water`;
       else if (mode === 'charge') hint = power < CAST_MIN ? 'TOO WEAK — keep holding!' : power > CAST_MAX ? 'TOO STRONG — release sooner!' : 'RELEASE to cast!';
       else if (mode === 'wait') hint = 'Wait for a bite…';
       else if (mode === 'bite') {
-        if (pendingDouble) hint = biteStage >= 2 ? 'DOUBLE BITE — CLICK / SPACE AGAIN!' : 'DOUBLE BITE — get ready for the second strike!';
-        else hint = 'CLICK / SPACE to set the hook!';
+        if (pendingDouble) hint = biteStage >= 2 ? 'DOUBLE BITE — TAP / CLICK AGAIN!' : 'DOUBLE BITE — get ready for the second strike!';
+        else hint = 'TAP / CLICK to set the hook!';
       }
     }
     hintText.text = hint;
     hintText.alpha = hint ? 0.95 : 0;
     if (hint) {
-      const tw = Math.min(860, hintText.width + 46);
-      g.roundRect(640 - tw / 2, 613, tw, 30, 15).fill({ color: 0x060c16, alpha: 0.42 });
+      const tw = Math.min(L.portrait ? L.vw - 24 : 860, hintText.width + 46);
+      g.roundRect(L.hint.x - tw / 2, L.hint.y - 15, tw, 30, 15).fill({ color: 0x060c16, alpha: 0.42 });
     }
     if (mode === 'bite' && bobber) {
       biteText.alpha = 1;
@@ -1622,11 +1715,13 @@
      ------------------------------------------------------------ */
   function toLogical(e) {
     const r = canvasEl.getBoundingClientRect();
-    return { x: (e.clientX - r.left) / (r.width || W) * W, y: (e.clientY - r.top) / (r.height || H) * H };
+    const vx = (e.clientX - r.left) / (r.width || L.vw) * L.vw;
+    const vy = (e.clientY - r.top) / (r.height || L.vh) * L.vh;
+    return { x: vx - L.ox, y: vy - L.oy };
   }
   function forwardPointer(type, p) {
     if (!mini) return;
-    mini.pointer(type, p.x - INNER.x, p.y - INNER.y);
+    mini.pointer(type, p.x - L.inner.x, p.y - L.inner.y);
   }
 
   canvasEl.addEventListener('pointerdown', (e) => {
@@ -1717,29 +1812,59 @@
   }
 
   /* ------------------------------------------------------------
-     SCALE THE 1280x720 STAGE TO FIT THE WINDOW
+     RESPONSIVE STAGE: fill the viewport, extend the scene, reflow portrait
      ------------------------------------------------------------ */
   let renderRes = 0;
-  function fitStage() {
-    // Use the layout viewport (documentElement.clientWidth/Height) rather than
-    // window.innerWidth/Height: on mobile, a fixed-size stage can make innerWidth
-    // report an expanded layout viewport, which would throw off the fit.
-    const de = document.documentElement;
-    const vw = (de && de.clientWidth) || window.innerWidth;
-    const vh = (de && de.clientHeight) || window.innerHeight;
-    const s = Math.min(vw / W, vh / H);
-    stageEl.style.transform = `translate(-50%, -50%) scale(${s})`;
-    // Render the Pixi canvas at the real displayed pixel density, so the bitmap
-    // maps ~1:1 onto device pixels instead of being upscaled from 1280x720.
-    // (CSS size stays 1280x720 via #game width/height; only the backing store changes.)
+  function applyStageStyle() {
+    stageEl.style.width = L.vw + 'px';
+    stageEl.style.height = L.vh + 'px';
+    stageEl.style.transform = `translate(-50%, -50%) scale(${L.scale})`;
+    stageEl.classList.toggle('portrait', L.portrait);
+    if (canvasEl) { canvasEl.style.width = L.vw + 'px'; canvasEl.style.height = L.vh + 'px'; }
+  }
+  function resizeRenderer() {
     const renderer = app && app.renderer;
-    if (renderer && typeof renderer.resize === 'function' && renderer.gl) {
-      const res = Math.max(1, Math.min(3, s * (window.devicePixelRatio || 1)));
-      if (Math.abs(res - renderRes) > 0.01) {
-        renderRes = res;
-        try { renderer.resize(W, H, res); } catch (e) { /* ignore */ }
-      }
+    if (!renderer || typeof renderer.resize !== 'function' || !renderer.gl) return;
+    const res = Math.max(1, Math.min(3, L.scale * (window.devicePixelRatio || 1)));
+    if (Math.abs(res - renderRes) > 0.01 || renderer.width !== Math.round(L.vw * res) || renderer.height !== Math.round(L.vh * res)) {
+      renderRes = res;
+      try { renderer.resize(L.vw, L.vh, res); } catch (e) { /* ignore */ }
     }
+  }
+  function positionOverlayText() {
+    const pos = L.portrait
+      ? [[castTarget(0.17).x, L.horizon + 24], [castTarget(0.5).x, L.horizon + 24], [castTarget(0.83).x, L.horizon + 24]]
+      : [[(250 + X_DIV1) / 2, 342], [(X_DIV1 + X_DIV2) / 2, 342], [(X_DIV2 + 1100) / 2, 342]];
+    zoneLabels.forEach((t, i) => {
+      t.position.set(pos[i][0], pos[i][1]);
+      if (t.style) t.style.fontSize = L.portrait ? 12 : 13;
+    });
+    if (hintText) hintText.position.set(L.hint.x, L.hint.y);
+  }
+  function applySceneLayout(rebuild) {
+    if (!viewBuilt) return;
+    world.pivot.set(L.vw / 2, L.vh / 2);
+    world.position.set(L.vw / 2, L.vh / 2);
+    world.scale.set(1);
+    sceneRoot.position.set(L.ox, L.oy);
+    uiRoot.position.set(L.ox, L.oy);
+    bgSprite.position.set(0, 0);
+    bgSprite.width = L.vw; bgSprite.height = L.vh;
+    if (realm) bgSprite.texture = Art.getBackgroundTexture(realm, L.bgOpts);
+    positionOverlayText();
+    applyStageStyle();
+    resizeRenderer();
+    if (rebuild) {
+      rebuildAmbient();
+      if (mode === 'fight' && hooked && mini) buildFightPanel(hooked);
+    }
+  }
+  function fitStage() {
+    const dimsChanged = computeLayout();
+    applyStageStyle();
+    if (!viewBuilt) return;
+    if (dimsChanged) applySceneLayout(true);
+    else { positionOverlayText(); resizeRenderer(); }
   }
   window.addEventListener('resize', fitStage);
   window.addEventListener('orientationchange', () => setTimeout(fitStage, 80));
@@ -1751,10 +1876,11 @@
      ------------------------------------------------------------ */
   async function boot() {
     if (!canvasEl) return;
-    fitStage();
+    computeLayout();
+    applyStageStyle();
     await app.init({
       canvas: canvasEl,
-      width: W, height: H,
+      width: L.vw, height: L.vh,
       background: 0x05070d,
       antialias: true,
       resolution: 1,
@@ -1763,38 +1889,37 @@
     const stage = app.stage;
 
     bgSprite = new PIXI.Sprite(PIXI.Texture.EMPTY);
-    bgSprite.anchor.set(0.5);
-    bgSprite.position.set(W / 2, H / 2);
-    bgSprite.width = W; bgSprite.height = H;
+    bgSprite.anchor.set(0);
+    bgSprite.position.set(0, 0);
+    bgSprite.width = L.vw; bgSprite.height = L.vh;
     ambLayer = new PIXI.Container();
     partLayer = new PIXI.Container();
     fxLayer = new PIXI.Container();
     hudGfx = new PIXI.Graphics();
+    sceneRoot = new PIXI.Container();
+    sceneRoot.addChild(ambLayer, partLayer, fxLayer, hudGfx);
     fightLayer = new PIXI.Container();
     textLayer = new PIXI.Container();
+    uiRoot = new PIXI.Container();
+    uiRoot.addChild(fightLayer, textLayer);
     // Everything that belongs to the scene (background, angler, rod, ambient life,
-    // particles, fight line/HUD-gfx) lives in one container so the travel zoom moves
-    // the whole picture together. Fight panel + text overlays stay outside it.
+    // particles, fight line/HUD-gfx) lives under `world` so the travel zoom moves
+    // the whole picture together. `sceneRoot` carries the landscape scene offset.
     world = new PIXI.Container();
-    world.pivot.set(W / 2, H / 2);
-    world.position.set(W / 2, H / 2);
-    world.addChild(bgSprite, ambLayer, partLayer, fxLayer, hudGfx);
-    stage.addChild(world, fightLayer, textLayer);
+    world.pivot.set(L.vw / 2, L.vh / 2);
+    world.position.set(L.vw / 2, L.vh / 2);
+    world.addChild(bgSprite, sceneRoot);
+    stage.addChild(world, uiRoot);
 
     // zone labels
-    const zoneDefs = [
-      { x: (250 + X_DIV1) / 2, text: 'SHALLOWS' },
-      { x: (X_DIV1 + X_DIV2) / 2, text: 'MIDWATER' },
-      { x: (X_DIV2 + 1100) / 2, text: 'DEEP' }
-    ];
-    zoneLabels = zoneDefs.map(z => {
-      const t = new PIXI.Text({ text: z.text, style: { fontFamily: FONT, fontSize: 13, fill: realm.pal.accent, fontWeight: 'bold', letterSpacing: 2 } });
-      t.anchor.set(0.5); t.position.set(z.x, 342); t.alpha = 0.55;
+    zoneLabels = ['SHALLOWS', 'MIDWATER', 'DEEP'].map(text => {
+      const t = new PIXI.Text({ text, style: { fontFamily: FONT, fontSize: L.portrait ? 12 : 13, fill: realm.pal.accent, fontWeight: 'bold', letterSpacing: 2 } });
+      t.anchor.set(0.5); t.alpha = 0.55;
       textLayer.addChild(t);
       return t;
     });
     hintText = new PIXI.Text({ text: '', style: { fontFamily: FONT, fontSize: 14, fill: '#eaf4ff', fontWeight: 'bold', letterSpacing: 1 } });
-    hintText.anchor.set(0.5); hintText.position.set(640, 628);
+    hintText.anchor.set(0.5);
     textLayer.addChild(hintText);
     biteText = new PIXI.Text({ text: '!', style: { fontFamily: FONT, fontSize: 52, fill: '#ffd166', fontWeight: 'bold', stroke: { color: '#3a1e00', width: 6 } } });
     biteText.anchor.set(0.5); biteText.alpha = 0;
@@ -1803,8 +1928,10 @@
     biteNote.anchor.set(0.5); biteNote.alpha = 0;
     textLayer.addChild(biteNote);
 
+    viewBuilt = true;
+    applySceneLayout(false);
+    resizeRenderer();
     bindTopButtons();
-    fitStage();
     updateHud();
     setRealm();
     Sound.setMuted(state.muted);
@@ -1846,6 +1973,7 @@
     get power() { return power; },
     get leaps() { return leaps.length; },
     get tank() { return tankList().slice(); },
+    get layout() { return { vw: L.vw, vh: L.vh, portrait: L.portrait, ox: L.ox, oy: L.oy, horizon: L.horizon, hand: { x: L.hand.x, y: L.hand.y }, box: { x: L.box.x, y: L.box.y, w: L.box.w, h: L.box.h } }; },
     spawnLeap() { return !!spawnAmbientLeap(true); },
     forceNextDoubleBite() { forceDoubleBite = true; },
     skipWait() { if (mode === 'wait' && pending) waitT = 0.0001; },
@@ -1862,7 +1990,8 @@
     debugFight(spId) {
       const sp = SPECIES_BY_ID[spId];
       if (!sp) return false;
-      bobber = { x: 760, y: 380, dip: 0 }; pending = sp; castPower = 0.6;
+      const bp = L.portrait ? castTarget(0.55) : { x: 760, y: 380 };
+      bobber = { x: bp.x, y: bp.y, dip: 0 }; pending = sp; castPower = 0.6;
       startFight(sp);
       return true;
     },
