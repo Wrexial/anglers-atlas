@@ -20,8 +20,8 @@ PixiJS is vendored at `vendor/pixi.min.js`, so the game runs offline with no ins
 
 | Action | Input |
 | --- | --- |
-| Charge / cast | Hold mouse (or SPACE) on the water, then release |
-| Hook the fish | Click (or SPACE) when the **!** appears |
+| Charge / cast | Hold mouse (or SPACE) on the water, then release inside the safe range (red ends underthrow / overthrow) |
+| Hook the fish | Click (or SPACE) when the **!** appears — click twice on a **double bite** |
 | Snap Strike | Click / SPACE when the ring meets the core |
 | The Haul | Mash SPACE / click — **stop** while it thrashes |
 | Starweave Bar | Move the mouse to keep the fish in your glowing zone |
@@ -40,6 +40,7 @@ PixiJS is vendored at `vendor/pixi.min.js`, so the game runs offline with no ins
 - **12 realms**: Mossbank Millpond, Coralwake Shallows, Brackwater Marsh, Emberfall Caldera, Mycelium Deeps, Hoarfrost Reach, Whisperwood Fen, Skyward Reach, Clockwork Foundry, The Styx, Astral Expanse, The Dreamlock — each with its own painted scene, weather particles, generative music and 7 species.
 - **5 tiers**: Common, Uncommon, Rare, Legendary, Mythic. New realms, techniques and rods unlock as you level; higher-tier fish also have minimum levels.
 - **84 hand-written species** across 10 body plans (fish, longfish, eel, serpent, ray, jelly, squid, whale, comet, crab) and 20+ traits (scales, stripes, bioluminescence, magma veining, stars, runes, crystals, crowns, wings, icicles, flames, moss, tentacles, ghost trails…). Every sprite is painted to an offscreen canvas once and uploaded as a Pixi texture.
+- **Casting & hooking**: charging has a sweet spot — releasing too early **underthrows**, holding too long **overthrows** (both fail, shown as red ends on the power bar). Bites take a few seconds of waiting (with nibbles), and rarer fish can **double-bite**: the first click only baits a second, faster strike, so you must set the hook twice.
 - **Targeting system**: cast distance picks depth (Shallows / Midwater / Deep) and bait picks affinity. Check the Compendium — it lists each fish's realm, depth, preferred bait, technique, size range and min level even before you catch it.
 - **9 minigame styles** whose difficulty scales with fish tier, realm, your level and your rod: Snap Strike, The Haul, Starweave Bar, Harpoon Mark, Line Tension, Song of the Catch, Line Tug, Current Trace and the multi-phase Legendary Duel.
 - **Size, weight, quality & variants**: 5 quality grades (Worn → Flawless) and 5 variants (Iridescent, Golden, Albino, Shadow). Every catch rolls length, weight, quality, variant, coin value and XP; personal records are tracked per species.

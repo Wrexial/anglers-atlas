@@ -27,7 +27,7 @@
   const DEFAULT_STATE = {
     level: 1, xp: 0, coins: 0, rod: 0,
     baits: ['worm'], bait: 'worm', realm: 'millpond',
-    comp: {}, stats: { casts: 0, catches: 0, missed: 0, lost: 0 },
+    comp: {}, stats: { casts: 0, catches: 0, missed: 0, lost: 0, failedCasts: 0 },
     muted: false, introSeen: false
   };
   let state = loadState();
@@ -73,6 +73,10 @@
   const BOX = { x: 360, y: 428, w: 560, h: 250 };
   const INNER = { x: BOX.x + 24, y: BOX.y + 50, w: 512, h: 188 };
   const X_DIV1 = 250 + 0.34 * 850, X_DIV2 = 250 + 0.67 * 850;
+  // Cast power sweet spot: releasing below CAST_MIN underthrows, above CAST_MAX overthrows.
+  const CAST_MIN = 0.12, CAST_MAX = 0.90;
+  // Chance of a double bite (two hook prompts) by fish tier: common → mythic.
+  const DOUBLE_BITE_CHANCE = [0.05, 0.12, 0.35, 0.65, 0.85];
   const HAND = { x: 214, y: 512 };
 
   let time = 0;
@@ -81,7 +85,7 @@
   let glowNum = parseInt(realm.pal.glow.slice(1), 16);
 
   let bgSprite, ambLayer, partLayer, fxLayer, hudGfx, fightLayer, textLayer;
-  let zoneLabels = [], hintText, hintPillW = 0, biteText;
+  let zoneLabels = [], hintText, hintPillW = 0, biteText, biteNote;
 
   // pixi scene
   let shadows = [], particles = [];
@@ -95,6 +99,8 @@
   let bobber = null; // {x, y, dip}
   let pending = null;
   let waitT = 0, nibbles = [], biteT = 0, biteMax = 1, afterT = 0;
+  let castFail = null; // 'under' | 'over' | null (set on release, consumed at landCast)
+  let pendingDouble = false, biteStage = 0, forceDoubleBite = false;
   let hooked = null, hookedSprite = null, hookedBaseW = 100;
   let mini = null, fightTime = 0, fightBubbleT = 0, panelPg = null;
   let rodAngle = -0.95, rodLenCur = 172, tipPos = { x: 310, y: 372 };
@@ -320,6 +326,7 @@
 
   function resetToIdle() {
     mode = 'idle'; bobber = null; pending = null; mini = null; hooked = null;
+    castFail = null; pendingDouble = false; biteStage = 0;
     ripples = []; splashes = [];
     if (fightLayer) fightLayer.removeChildren();
     if (hookedSprite) { try { hookedSprite.destroy({ texture: false, textureSource: false }); } catch (e) { } hookedSprite = null; }
@@ -450,23 +457,43 @@
   function doCast() {
     if (mode !== 'charge') return;
     chargeByPointer = false; chargeByKey = false;
-    castPower = clamp(power, 0.08, 1);
+    castPower = clamp(power, 0.05, 1);
     castFrom = { x: tipPos.x, y: tipPos.y };
-    castTo = { x: 250 + castPower * 850, y: 452 - castPower * 120 };
+    // underthrow / overthrow fails at the two ends of the power bar
+    castFail = castPower < CAST_MIN ? 'under' : castPower > CAST_MAX ? 'over' : null;
+    if (castFail === 'under') castTo = { x: 300, y: 470 };
+    else if (castFail === 'over') castTo = { x: 1265, y: 300 };
+    else castTo = { x: 250 + castPower * 850, y: 452 - castPower * 120 };
     castT = 0; mode = 'cast';
     Sound.play('cast');
   }
 
   function landCast() {
+    if (castFail) {
+      const cf = castFail; castFail = null;
+      mode = 'after'; afterT = 0.8; bobber = null; pending = null; pendingDouble = false; biteStage = 0;
+      state.stats.failedCasts = (state.stats.failedCasts || 0) + 1;
+      save();
+      if (cf === 'under') {
+        Sound.play('plop'); toast('Underthrown! That barely left the bank — hold a little longer.', 'warn');
+        ripples.push({ x: 300, y: 470, t: 0, max: 0.8, maxR: 36 });
+        spawnSplash(300, 470, 5, 0xdff6ff, 0.4);
+      } else {
+        Sound.play('miss'); toast('Overthrown! The bait sailed off into the weeds — release sooner.', 'warn');
+      }
+      return;
+    }
     mode = 'wait';
     bobber = { x: castTo.x, y: castTo.y, dip: 0 };
     pending = pickFish(state.realm, zoneFromPower(castPower), state.bait);
+    if (forceDoubleBite) { pendingDouble = true; forceDoubleBite = false; }
+    else pendingDouble = Math.random() < DOUBLE_BITE_CHANCE[pending.tier];
+    biteStage = 0;
     const lvlFactor = clamp(1 - state.level * 0.006, 0.7, 1);
-    waitT = (1.5 + Math.random() * 2.0) * lvlFactor;
+    waitT = (2.8 + Math.random() * 3.2) * lvlFactor;
     nibbles = [];
-    const n = 1 + Math.floor(Math.random() * 2);
-    const base = 1.5 + Math.random() * 2.0;
-    for (let i = 0; i < n; i++) nibbles.push(waitT * (0.25 + 0.5 * (i + 1) / (n + 1)));
+    const n = 2 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < n; i++) nibbles.push(waitT * (0.2 + 0.6 * (i + 1) / (n + 1)));
     nibbles.sort((a, b) => a - b);
     ripples.push({ x: bobber.x, y: bobber.y, t: 0, max: 0.9, maxR: 50 });
     spawnSplash(bobber.x, bobber.y, 8, 0xdff6ff, 0.6);
@@ -477,7 +504,9 @@
   function startBite() {
     if (!pending) { mode = 'after'; afterT = 0.5; return; }
     mode = 'bite';
+    biteStage = 1;
     biteMax = clamp(1.2 - state.level * 0.022 - pending.tier * 0.055, 0.55, 1.05);
+    if (pendingDouble) biteMax = Math.max(biteMax, 0.72);
     biteT = biteMax;
     if (bobber) { bobber.dip = 13; ripples.push({ x: bobber.x, y: bobber.y, t: 0, max: 0.9, maxR: 64 }); spawnSplash(bobber.x, bobber.y, 6, 0xdff6ff, 0.5); }
     Sound.play('bite');
@@ -485,6 +514,19 @@
 
   function hookBite() {
     if (mode !== 'bite' || !pending) return;
+    // Double bite: the first strike doesn't hook the fish — it strikes again, faster.
+    if (pendingDouble && biteStage === 1) {
+      biteStage = 2;
+      biteMax = Math.max(0.45, biteMax * 0.78);
+      biteT = biteMax;
+      if (bobber) {
+        bobber.dip = 17;
+        ripples.push({ x: bobber.x, y: bobber.y, t: 0, max: 0.9, maxR: 74 });
+        spawnSplash(bobber.x, bobber.y, 8, 0xdff6ff, 0.65);
+      }
+      Sound.play('bite');
+      return;
+    }
     const sp = pending;
     startFight(sp);
   }
@@ -495,7 +537,7 @@
     Sound.play('lose');
     toast('It slipped off the hook…', 'warn');
     if (bobber) { ripples.push({ x: bobber.x, y: bobber.y, t: 0, max: 0.9, maxR: 44 }); }
-    bobber = null; pending = null;
+    bobber = null; pending = null; pendingDouble = false; biteStage = 0;
   }
 
   /* ------------------------------------------------------------
@@ -956,8 +998,8 @@
         <p class="help-goal"><b>The goal:</b> catch all ${SPECIES.length} species across ${REALMS.length} worlds and complete the Compendium.</p>
         <ol class="help-steps">
           <li><b>Pick a bait</b> on the bottom rail. Each fish prefers a specific bait — check the Compendium for hotspots.</li>
-          <li><b>Hold mouse / SPACE</b> on the water to charge a cast, then release. Short casts reach the <b>Shallows</b>, medium the <b>Midwater</b>, long casts the <b>Deep</b>. Rarer fish live deeper.</li>
-          <li>Wait for the bite. When <b>!</b> appears, <b>click / SPACE</b> fast to set the hook.</li>
+          <li><b>Hold mouse / SPACE</b> on the water to charge a cast, then release. Release too early and the cast <b>underthrows</b>; hold too long and it <b>overthrows</b> — both fail. The red ends of the bar are the danger zones. Short casts reach the <b>Shallows</b>, medium the <b>Midwater</b>, long casts the <b>Deep</b>. Rarer fish live deeper.</li>
+          <li>Wait for the bite. When <b>!</b> appears, <b>click / SPACE</b> fast to set the hook. Rarer fish sometimes <b>double-bite</b> — you will see <b>DOUBLE BITE!</b> and have to set the hook twice.</li>
           <li>Win the minigame to land the fish. Its style depends on the species, and its difficulty scales with fish tier, realm and your level + rod.</li>
           <li><b>Bait types</b> matter: each fish lists its preferred bait in the Compendium (even before you catch it). Commons and uncommons split across the realm's two baits, rares prefer the realm's secondary bait, legendaries prefer its primary bait, and <b>mythics only bite Spirit Bait</b>.</li>
         </ol>
@@ -1128,12 +1170,17 @@
         drawLine(g, tipPos.x, tipPos.y, bobber.x, by - 20, 14 + Math.sin(time * 2) * 3);
         drawBobber(g, bobber.x, by);
       }
-      // bite ring
+      // bite ring (second, orange ring on the second strike of a double bite)
       if (mode === 'bite') {
         const p = clamp(1 - biteT / biteMax, 0, 1);
         const rr = 44 - 30 * p;
         g.circle(bobber.x, bobber.y - 8, rr).stroke({ width: 3, color: 0xffd166, alpha: 0.9 });
         g.circle(bobber.x, bobber.y - 8, rr + 5).stroke({ width: 6, color: 0xffd166, alpha: 0.18 });
+        if (pendingDouble && biteStage >= 2) {
+          const rr2 = 38 - 26 * p;
+          g.circle(bobber.x, bobber.y - 8, rr2).stroke({ width: 3, color: 0xff9a5a, alpha: 0.95 });
+          g.circle(bobber.x, bobber.y - 8, rr2 + 5).stroke({ width: 6, color: 0xff9a5a, alpha: 0.2 });
+        }
       }
     }
 
@@ -1141,18 +1188,25 @@
 
     // charging power meter + landing preview
     if (mode === 'charge') {
-      const zCol = power < 0.34 ? 0x5fe08a : power < 0.67 ? 0x7fe8ff : 0xb69cff;
+      const failing = power < CAST_MIN || power > CAST_MAX;
+      const DANGER = 0xff5a6e;
+      const zCol = failing ? DANGER : (power < 0.34 ? 0x5fe08a : power < 0.67 ? 0x7fe8ff : 0xb69cff);
       const lx = 250 + power * 850, ly = 452 - power * 120;
       g.ellipse(lx, ly, 30 + Math.sin(time * 8) * 4, 11).stroke({ width: 2.5, color: zCol, alpha: 0.9 });
       g.ellipse(lx, ly, 8, 4).stroke({ width: 2, color: zCol, alpha: 0.8 });
       const gx = 440, gy = 590, gw = 400;
       g.roundRect(gx, gy, gw, 14, 7).fill({ color: 0x0a1220, alpha: 0.82 });
-      g.roundRect(gx, gy, Math.max(14, gw * clamp(power, 0.03, 1)), 14, 7).fill({ color: zCol, alpha: 0.95 });
+      g.roundRect(gx, gy, Math.max(10, gw * clamp(power, 0.03, 1)), 14, 7).fill({ color: zCol, alpha: 0.95 });
+      // underthrow / overthrow fail zones on both ends of the bar
+      g.roundRect(gx, gy, gw * CAST_MIN, 14, 7).fill({ color: DANGER, alpha: 0.34 });
+      g.roundRect(gx + gw * CAST_MAX, gy, gw * (1 - CAST_MAX), 14, 7).fill({ color: DANGER, alpha: 0.34 });
+      g.moveTo(gx + gw * CAST_MIN, gy - 5).lineTo(gx + gw * CAST_MIN, gy + 19).stroke({ width: 2, color: DANGER, alpha: 0.8 });
+      g.moveTo(gx + gw * CAST_MAX, gy - 5).lineTo(gx + gw * CAST_MAX, gy + 19).stroke({ width: 2, color: DANGER, alpha: 0.8 });
       // zone divider ticks are helpers for the first two maps only
       if (realm.index <= 1) {
         for (let i = 1; i <= 2; i++) g.moveTo(gx + gw * i / 3, gy - 4).lineTo(gx + gw * i / 3, gy + 18).stroke({ width: 2, color: 0xf2f5f8, alpha: 0.42 });
       }
-      g.roundRect(gx, gy, gw, 14, 7).stroke({ width: 1.5, color: 0x7fe8ff, alpha: 0.5 });
+      g.roundRect(gx, gy, gw, 14, 7).stroke({ width: 1.5, color: failing ? DANGER : 0x7fe8ff, alpha: 0.6 });
     }
 
     // labels & text
@@ -1162,9 +1216,12 @@
     let hint = '';
     if (!transition) {
       if (mode === 'idle') hint = `HOLD mouse / SPACE to charge a cast  •  Bait: ${(BAITS.find(b => b.id === state.bait) || {}).name || ''}  •  Deeper casts reach rarer water`;
-      else if (mode === 'charge') hint = 'RELEASE to cast!';
+      else if (mode === 'charge') hint = power < CAST_MIN ? 'TOO WEAK — keep holding!' : power > CAST_MAX ? 'TOO STRONG — release sooner!' : 'RELEASE to cast!';
       else if (mode === 'wait') hint = 'Wait for a bite…';
-      else if (mode === 'bite') hint = 'CLICK / SPACE to set the hook!';
+      else if (mode === 'bite') {
+        if (pendingDouble) hint = biteStage >= 2 ? 'DOUBLE BITE — CLICK / SPACE AGAIN!' : 'DOUBLE BITE — get ready for the second strike!';
+        else hint = 'CLICK / SPACE to set the hook!';
+      }
     }
     hintText.text = hint;
     hintText.alpha = hint ? 0.95 : 0;
@@ -1177,8 +1234,17 @@
       biteText.position.set(bobber.x, bobber.y - 46 - 6 * Math.sin(time * 22));
       const sc = 1 + 0.16 * Math.sin(time * 24);
       biteText.scale.set(sc);
+      if (pendingDouble) {
+        biteNote.text = biteStage >= 2 ? 'AGAIN — HOOK IT!' : 'DOUBLE BITE!';
+        biteNote.style.fill = biteStage >= 2 ? '#ff9a5a' : '#ffd166';
+        biteNote.alpha = 1;
+        biteNote.position.set(bobber.x, bobber.y - 92);
+      } else {
+        biteNote.alpha = 0;
+      }
     } else {
       biteText.alpha = 0;
+      biteNote.alpha = 0;
     }
 
     if (mode === 'fight') drawPanelFrame();
@@ -1358,6 +1424,9 @@
     biteText = new PIXI.Text({ text: '!', style: { fontFamily: FONT, fontSize: 52, fill: '#ffd166', fontWeight: 'bold', stroke: { color: '#3a1e00', width: 6 } } });
     biteText.anchor.set(0.5); biteText.alpha = 0;
     textLayer.addChild(biteText);
+    biteNote = new PIXI.Text({ text: '', style: { fontFamily: FONT, fontSize: 15, fill: '#ffd166', fontWeight: 'bold', letterSpacing: 1.5, stroke: { color: '#1a0e00', width: 4 } } });
+    biteNote.anchor.set(0.5); biteNote.alpha = 0;
+    textLayer.addChild(biteNote);
 
     bindTopButtons();
     fitStage();
@@ -1396,6 +1465,10 @@
     get pending() { return pending; },
     get realm() { return realm; },
     get traveling() { return !!transition; },
+    get pendingDouble() { return pendingDouble; },
+    get biteStage() { return biteStage; },
+    get castFail() { return castFail; },
+    forceNextDoubleBite() { forceDoubleBite = true; },
     skipWait() { if (mode === 'wait' && pending) waitT = 0.0001; },
     winFight() { if (mini && !mini.finished) { mini.won = true; mini.progress = 1; mini.finished = true; } },
     loseFight() { if (mini && !mini.finished) { mini.won = false; mini.progress = 0; mini.finished = true; } },

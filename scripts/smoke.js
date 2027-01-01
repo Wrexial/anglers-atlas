@@ -175,6 +175,15 @@ const CHROME_CANDIDATES = [
   });
   console.log('MINIGAMES:', JSON.stringify(miniRes, null, 1));
 
+  async function until(fn, timeout, interval, arg) {
+    const t0 = Date.now();
+    while (Date.now() - t0 < (timeout || 8000)) {
+      if (await page.evaluate(fn, arg)) return true;
+      await new Promise(r => setTimeout(r, interval || 60));
+    }
+    return false;
+  }
+
   // --- full cast -> bite -> fight -> catch flow ---
   await page.mouse.move(640, 420);
   await page.mouse.down();
@@ -182,12 +191,16 @@ const CHROME_CANDIDATES = [
   await page.mouse.up();
   await new Promise(r => setTimeout(r, 250));
   const m1 = await page.evaluate(() => window.AA.mode);
-  await new Promise(r => setTimeout(r, 550));
+  await until(() => window.AA.mode === 'wait', 6000);
   const m2 = await page.evaluate(() => { window.AA.skipWait(); return window.AA.mode; });
-  await new Promise(r => setTimeout(r, 350));
+  await until(() => window.AA.mode === 'bite', 4000);
   const m3 = await page.evaluate(() => window.AA.mode + '|' + (window.AA.pending ? window.AA.pending.id : 'none'));
-  await page.mouse.click(640, 420);
-  await new Promise(r => setTimeout(r, 350));
+  // A hook may take one click or two (double bite), so click until the fight starts.
+  for (let k = 0; k < 3; k++) {
+    await page.mouse.click(640, 420);
+    await new Promise(r => setTimeout(r, 320));
+    if ((await page.evaluate(() => window.AA.mode)) !== 'bite') break;
+  }
   const m4 = await page.evaluate(() => window.AA.mode + '|' + (window.AA.mini ? window.AA.mini.constructor.name : ''));
   await page.screenshot({ path: shot('10-fight-flow.png') });
   await page.evaluate(() => window.AA.winFight());
@@ -206,17 +219,51 @@ const CHROME_CANDIDATES = [
 
   // --- defeat path ---
   await page.mouse.move(700, 430); await page.mouse.down(); await new Promise(r => setTimeout(r, 300)); await page.mouse.up();
-  await new Promise(r => setTimeout(r, 800));
+  await until(() => window.AA.mode === 'wait', 6000);
   await page.evaluate(() => window.AA.skipWait());
-  await new Promise(r => setTimeout(r, 300));
+  await until(() => window.AA.mode === 'bite', 4000);
   const b1 = await page.evaluate(() => window.AA.mode);
-  await page.mouse.click(640, 420);
-  await new Promise(r => setTimeout(r, 250));
+  for (let k = 0; k < 3; k++) {
+    await page.mouse.click(640, 420);
+    await new Promise(r => setTimeout(r, 300));
+    if ((await page.evaluate(() => window.AA.mode)) !== 'bite') break;
+  }
+  await until(() => window.AA.mode === 'fight', 3000);
   await page.evaluate(() => window.AA.loseFight());
-  await new Promise(r => setTimeout(r, 250));
+  await until(() => window.AA.mode === 'after' || window.AA.mode === 'idle', 3000);
   const b2 = await page.evaluate(() => ({ mode: window.AA.mode, lost: window.AA.state.stats.lost }));
   console.log('DEFEAT:', JSON.stringify({ bite: b1, after: b2 }));
-  await new Promise(r => setTimeout(r, 900));
+  await until(() => window.AA.mode === 'idle', 4000);
+
+  // --- underthrow / overthrow cast fails ---
+  const failsBefore = await page.evaluate(() => window.AA.state.stats.failedCasts || 0);
+  await page.mouse.move(640, 420); await page.mouse.down(); await new Promise(r => setTimeout(r, 25)); await page.mouse.up();
+  await until(n => window.AA.mode === 'idle' && (window.AA.state.stats.failedCasts || 0) > n, 5000, 100, failsBefore);
+  const underFails = await page.evaluate(() => window.AA.state.stats.failedCasts || 0);
+  await page.mouse.move(640, 420); await page.mouse.down(); await new Promise(r => setTimeout(r, 1000)); await page.mouse.up();
+  await until(n => window.AA.mode === 'idle' && (window.AA.state.stats.failedCasts || 0) > n, 5000, 100, underFails);
+  const overFails = await page.evaluate(() => window.AA.state.stats.failedCasts || 0);
+  console.log('CAST-FAILS:', JSON.stringify({ before: failsBefore, afterUnderthrow: underFails, afterOverthrow: overFails, casts: await page.evaluate(() => window.AA.state.stats.casts) }));
+
+  // --- double bite: first hook click arms a second, faster prompt ---
+  await page.evaluate(() => { window.AA.forceNextDoubleBite(); });
+  await page.mouse.move(640, 420); await page.mouse.down(); await new Promise(r => setTimeout(r, 450)); await page.mouse.up();
+  await until(() => window.AA.mode === 'wait', 6000);
+  await page.evaluate(() => window.AA.skipWait());
+  await until(() => window.AA.mode === 'bite', 4000);
+  const d1 = await page.evaluate(() => ({ double: window.AA.pendingDouble, stage: window.AA.biteStage, mode: window.AA.mode }));
+  await page.mouse.click(640, 420);
+  await new Promise(r => setTimeout(r, 140));
+  const d2 = await page.evaluate(() => ({ double: window.AA.pendingDouble, stage: window.AA.biteStage, mode: window.AA.mode }));
+  await page.screenshot({ path: shot('double-bite-stage2.png') });
+  await page.mouse.click(640, 420);
+  await until(() => window.AA.mode === 'fight', 3000, 50);
+  const d3 = await page.evaluate(() => ({ mode: window.AA.mode, mini: window.AA.mini && window.AA.mini.constructor.name }));
+  await page.evaluate(() => window.AA.winFight());
+  await until(() => !!document.getElementById('resultContinue'), 3000);
+  await page.evaluate(() => window.AA.closeModal());
+  await new Promise(r => setTimeout(r, 500));
+  console.log('DOUBLE-BITE:', JSON.stringify({ atPrompt: d1, afterFirstClick: d2, afterSecondClick: d3 }));
 
   // --- modals (screenshots + errors) ---
   await page.evaluate(() => window.AA.addCoins(5000));

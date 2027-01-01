@@ -375,11 +375,12 @@
     }
     drawBar(g, gx, 140, gw, 12, this.progress, COL.cyan, COL.panel);
 
-    let s = 'HOLD to reel', col = COL.gold;
-    if (this.surge > 0) { s = 'SURGE! — ease off!'; col = COL.red; }
-    else if (this.inBand && (this.holdPtr || this.holdKey)) { s = 'IN THE BAND — LANDING IT'; col = COL.green; }
+    // Keep the status line in one consistent style (sentence case) in every state.
+    let s = 'Hold to reel', col = COL.gold;
+    if (this.surge > 0) { s = 'Surge! Ease off!'; col = COL.red; }
+    else if (this.inBand && (this.holdPtr || this.holdKey)) { s = 'In the band — landing it'; col = COL.green; }
     else if (this.inBand) { s = 'In the band — hold to reel'; col = COL.green; }
-    else if (this.t > this.hi) { s = 'TOO TIGHT — RELEASE!'; col = COL.red; }
+    else if (this.t > this.hi) { s = 'Too tight — release!'; col = COL.red; }
     else { s = 'Slack — hold to build tension'; col = COL.gold; }
     this.status.text = s;
     this.status.style.fill = hex(col);
@@ -396,8 +397,13 @@
   function RhythmMini(cfg) {
     this.d = cfg.d; this.tier = cfg.tier;
     this.N = 6 + (cfg.tier >= 2 ? 2 : 0) + (cfg.tier >= 4 ? 2 : 0);
-    this.TT = clamp(1.35 / this.d + 0.25, 0.7, 1.9);
-    this.tol = clamp(0.13 * (1.4 - 0.35 * Math.min(this.d, 1.8)), 0.065, 0.17);
+    // Same pacing and hit feel as Snap Strike: the ring travels to the target ring in
+    // TT seconds and the allowed timing error is the same fraction of travel as TapMini's
+    // pixel window (so the visible "rings touch" moment matches the judged window).
+    this.TT = clamp(1.15 / this.d, 0.55, 1.35);
+    this.winFrac = Math.max(5.5, 10 - 3.5 * Math.max(0, this.d - 0.7)) / 50;
+    this.tol = this.winFrac * this.TT;
+    this.ringStart = 56; this.targetR = 28;
     this.beats = [];
     for (let i = 0; i < this.N; i++) {
       let k = Math.floor(Math.random() * 3);
@@ -455,7 +461,7 @@
     }
     this.idx++;
     this.t = 0;
-    this.gap = 0.22;
+    this.gap = 0.2;
   };
   RhythmMini.prototype.pressKey = function (code) {
     if (this.finished || this.gap > 0) return false;
@@ -501,11 +507,11 @@
       g.circle(22 + i * 12, 11, 3.5).fill({ color: i < this.misses ? COL.red : 0x26374d });
     }
     // core: target circle + shrinking ring (outer radius 56, clear of the top strip and buttons)
-    g.circle(cx, cy, 68).fill({ color: COL.cyan, alpha: 0.035 });
-    g.circle(cx, cy, 30).stroke({ width: 3, color: COL.cyan, alpha: 0.95 });
-    g.circle(cx, cy, 37).stroke({ width: 1.5, color: COL.cyan, alpha: 0.22 });
+    g.circle(cx, cy, 64).fill({ color: COL.cyan, alpha: 0.035 });
+    g.circle(cx, cy, this.targetR).stroke({ width: 3, color: COL.cyan, alpha: 0.95 });
+    g.circle(cx, cy, this.targetR + 7).stroke({ width: 1.5, color: COL.cyan, alpha: 0.22 });
     if (this.idx < this.beats.length) {
-      const r = Math.max(8, 30 + 26 * (1 - this.t / this.TT));
+      const r = Math.max(8, this.ringStart + (this.targetR - this.ringStart) * (this.t / this.TT));
       g.circle(cx, cy, r).stroke({ width: 4.5, color: COL.gold, alpha: 0.95 });
       g.circle(cx, cy, r).stroke({ width: 9, color: COL.gold, alpha: 0.15 });
       const k = this.beats[this.idx];
@@ -529,7 +535,7 @@
       this.btnLabels[i].style.fill = hex(expected ? lane : COL.dim);
     }
     if (this.flash > 0) {
-      g.circle(cx, cy, 30 + 10 * (1 - this.flash)).stroke({ width: 5, color: this.flashCol, alpha: this.flash * 0.6 });
+      g.circle(cx, cy, this.targetR + 10 * (1 - this.flash)).stroke({ width: 5, color: this.flashCol, alpha: this.flash * 0.6 });
     }
     this.counter.text = 'BEAT ' + Math.min(this.idx + 1, this.N) + ' / ' + this.N;
   };
