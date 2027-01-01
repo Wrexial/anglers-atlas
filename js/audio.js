@@ -7,6 +7,7 @@
   'use strict';
 
   let ctx = null, master = null, sfxGain = null, musicGain = null, noiseBuf = null, delayIn = null;
+  let ambGain = null, ambStarted = false;
   let muted = false;
   let musicTimer = null, musicBeat = 0, musicCfg = null;
 
@@ -70,6 +71,21 @@
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 1.2, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+
+    // very soft looping breeze / water-lapping bed under the music
+    if (!ambStarted) {
+      ambStarted = true;
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuf; src.loop = true;
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 520; lp.Q.value = 0.4;
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 320; bp.Q.value = 0.45;
+      ambGain = ctx.createGain(); ambGain.gain.value = 0.055;
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 0.075;
+      const lfoAmt = ctx.createGain(); lfoAmt.gain.value = 0.028;
+      lfo.connect(lfoAmt); lfoAmt.connect(ambGain.gain);
+      src.connect(lp); lp.connect(bp); bp.connect(ambGain); ambGain.connect(master);
+      src.start(); lfo.start();
+    }
   }
 
   function resume() {
@@ -177,6 +193,10 @@
       tone({ freq: 1319, type: 'square', dur: 0.12, vol: 0.08, delay: 0.06 });
     },
     reel() { noise({ dur: 0.05, vol: 0.05, filter: 'bandpass', freq: 1800, q: 3 }); },
+    leap() {
+      noise({ dur: 0.16, vol: 0.055, filter: 'bandpass', freq: 650, freqTo: 1500, q: 1.1 });
+      tone({ freq: 240, slideTo: 130, type: 'sine', dur: 0.14, vol: 0.045 });
+    },
     rare() {
       seq([523, 784, 1047, 1568], { gap: 0.1, type: 'sine', dur: 0.5, vol: 0.14 });
       tone({ freq: 2093, type: 'sine', dur: 0.7, vol: 0.06, delay: 0.4 });

@@ -24,7 +24,7 @@ const CHROME_CANDIDATES = [
   fs.mkdirSync(shotsDir, { recursive: true });
   fs.mkdirSync(extraDir, { recursive: true });
   // Curated README screenshots are refreshed in shots/; everything else goes to git-ignored smoke-out/.
-  const CURATED = new Set(['01-idle.png', '02-atlas.png', '03-compendium.png', '04-shop.png', '05-help.png', '06-fight-tap.png', '11-fight-rhythm.png', '13-fight-duel.png', '14-fight-mythic.png', '15-result.png', 'travel.png']);
+  const CURATED = new Set(['01-idle.png', '02-atlas.png', '03-compendium.png', '04-shop.png', '05-help.png', '06-fight-tap.png', '11-fight-rhythm.png', '13-fight-duel.png', '14-fight-mythic.png', '15-result.png', '18-tank.png', 'travel.png']);
   const shot = (name) => path.join(CURATED.has(name) ? shotsDir : extraDir, name);
 
   const errors = [];
@@ -245,10 +245,22 @@ const CHROME_CANDIDATES = [
     modal: document.getElementById('modalRoot').className,
     sheet: document.getElementById('sheet').innerText.slice(0, 120).replace(/\n/g, ' | '),
     catches: window.AA.state.stats.catches, comp: Object.keys(window.AA.state.comp).length,
-    coins: window.AA.state.coins, xp: window.AA.state.xp, level: window.AA.state.level
+    coins: window.AA.state.coins, xp: window.AA.state.xp, level: window.AA.state.level,
+    postcardBtn: !!document.getElementById('resultPostcard'), tank: window.AA.tank
   }));
   console.log('FLOW:', JSON.stringify({ afterCast: m1, afterSkip: m2, bite: m3, fight: m4, res }));
   await page.screenshot({ path: shot('15-result.png') });
+  const postcardRes = await page.evaluate(() => {
+    const btn = document.getElementById('resultPostcard');
+    if (!btn) return { ok: false, reason: 'missing' };
+    const orig = HTMLAnchorElement.prototype.click;
+    let href = '', name = '';
+    HTMLAnchorElement.prototype.click = function () { href = this.href; name = this.download; };
+    try { btn.click(); } catch (e) { HTMLAnchorElement.prototype.click = orig; return { ok: false, error: String(e) }; }
+    HTMLAnchorElement.prototype.click = orig;
+    return { ok: href.indexOf('data:image/png') === 0, name, bytes: href.length };
+  });
+  console.log('POSTCARD:', JSON.stringify(postcardRes));
   await page.evaluate(() => window.AA.closeModal());
   await new Promise(r => setTimeout(r, 300));
 
@@ -307,7 +319,7 @@ const CHROME_CANDIDATES = [
 
   // --- modals (screenshots + errors) ---
   await page.evaluate(() => window.AA.addCoins(5000));
-  for (const [id, file, wait] of [['atlas', '02-atlas.png', 900], ['compendium', '03-compendium.png', 700], ['shop', '04-shop.png', 500], ['help', '05-help.png', 500]]) {
+  for (const [id, file, wait] of [['atlas', '02-atlas.png', 900], ['compendium', '03-compendium.png', 700], ['shop', '04-shop.png', 500], ['tank', '18-tank.png', 600], ['help', '05-help.png', 500]]) {
     await page.evaluate(id => window.AA.openModal(id), id);
     await new Promise(r => setTimeout(r, wait));
     const len = await page.evaluate(() => ({ sheet: document.getElementById('sheet').innerHTML.length, modal: document.getElementById('modalRoot').className }));
@@ -316,6 +328,34 @@ const CHROME_CANDIDATES = [
     await page.evaluate(() => window.AA.closeModal());
     await new Promise(r => setTimeout(r, 250));
   }
+
+  // --- fish tank: animated aquarium + adding/removing fish ---
+  await page.evaluate(() => window.AA.openModal('tank'));
+  await new Promise(r => setTimeout(r, 650));
+  const tankBefore = await page.evaluate(() => ({
+    modal: document.getElementById('modalRoot').className.replace(' hidden', ''),
+    canvas: !!document.getElementById('tankCanvas'),
+    cards: document.querySelectorAll('.tank-card').length,
+    inTank: document.querySelectorAll('.tank-card.in').length,
+    tank: window.AA.tank
+  }));
+  await page.screenshot({ path: shot('18-tank.png') });
+  const tankCard = await page.$('.tank-card');
+  if (tankCard) await tankCard.click();
+  await new Promise(r => setTimeout(r, 300));
+  const tankAfter = await page.evaluate(() => ({ inTank: document.querySelectorAll('.tank-card.in').length, tank: window.AA.tank }));
+  console.log('TANK:', JSON.stringify({ before: tankBefore, after: tankAfter }));
+  await page.screenshot({ path: shot('tank-toggled.png') });
+  await page.evaluate(() => window.AA.closeModal());
+  await new Promise(r => setTimeout(r, 250));
+
+  // --- ambient background fish leap ---
+  const leapSpawn = await page.evaluate(() => ({ spawned: window.AA.spawnLeap(), count: window.AA.leaps }));
+  await new Promise(r => setTimeout(r, 150));
+  const leapMid = await page.evaluate(() => window.AA.leaps);
+  await new Promise(r => setTimeout(r, 1700));
+  const leapEnd = await page.evaluate(() => window.AA.leaps);
+  console.log('LEAP:', JSON.stringify({ spawned: leapSpawn, mid: leapMid, end: leapEnd }));
 
   // --- atlas lore selection + zone travel animation ---
   await page.evaluate(() => { window.AA.forceLevel(40); window.AA.openModal('atlas'); });

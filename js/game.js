@@ -28,7 +28,7 @@
     level: 1, xp: 0, coins: 0, rod: 0,
     baits: ['worm'], bait: 'worm', realm: 'millpond',
     comp: {}, stats: { casts: 0, catches: 0, missed: 0, lost: 0, failedCasts: 0 },
-    muted: false, introSeen: false
+    muted: false, introSeen: false, tank: []
   };
   let state = loadState();
 
@@ -41,6 +41,8 @@
       const merged = Object.assign(base, s);
       merged.stats = Object.assign(base.stats, s.stats || {});
       merged.baits = Array.isArray(s.baits) && s.baits.length ? s.baits : ['worm'];
+      if (!Array.isArray(merged.tank)) merged.tank = [];
+      merged.tank = merged.tank.filter((id, i, a) => SPECIES_BY_ID[id] && a.indexOf(id) === i).slice(0, 6);
       if (typeof merged.rod !== 'number' || merged.rod < 0 || merged.rod >= RODS.length) merged.rod = 0;
       if (!REALM_BY_ID[merged.realm]) merged.realm = 'millpond';
       if (!merged.baits.includes(merged.bait)) merged.bait = merged.baits[0];
@@ -90,6 +92,8 @@
   // pixi scene
   let shadows = [], particles = [];
   let ripples = [], splashes = [];
+  let leaps = [], leapT = 4.5; // occasional ambient fish jumping in the background
+  let tankAnim = null; // requestAnimationFrame handle for the Fish Tank modal
 
   // play state
   let mode = 'idle'; // idle | charge | cast | wait | bite | fight | result | after
@@ -219,6 +223,7 @@
     ambLayer.removeChildren();
     partLayer.removeChildren();
     shadows = []; particles = [];
+    leaps = []; leapT = 3 + Math.random() * 4;
     const list = SPECIES_BY_REALM[realm.id];
     for (let i = 0; i < 6; i++) {
       const idx = Math.floor(Math.random() * Math.min(list.length, 4));
@@ -278,7 +283,52 @@
     }
   }
 
+  // A little background life: a local fish arcs out of the water, leaving rings.
+  function spawnAmbientLeap(force) {
+    if (!ambLayer) return null;
+    if (!force && (transition || modalOpen || mode === 'fight')) return null;
+    if (leaps.length >= 2) return null;
+    const list = SPECIES_BY_REALM[realm.id] || [];
+    if (!list.length) return null;
+    const sp = list[Math.floor(Math.random() * Math.min(list.length, 3))];
+    const spr = new PIXI.Sprite(Art.getSilhouetteTexture(sp));
+    spr.anchor.set(0.5);
+    const sc = 0.2 + Math.random() * 0.14;
+    spr.scale.set(sc, sc);
+    spr.alpha = 0;
+    const x0 = 430 + Math.random() * 640;
+    const span = Math.min(1160 - x0, 70 + Math.random() * 80);
+    const y0 = 392 + Math.random() * 190;
+    const dur = 1.05 + Math.random() * 0.4;
+    const arc = 62 + Math.random() * 50;
+    spr.position.set(x0, y0);
+    ambLayer.addChild(spr);
+    leaps.push({ spr, x0, span, y0, arc, t: 0, dur });
+    spawnRipple(x0, y0, 34);
+    spawnSplash(x0, y0, 4, 0xdff6ff, 0.5);
+    Sound.play('leap');
+    return true;
+  }
+
   function updateAmbient(dt) {
+    leapT -= dt;
+    if (leapT <= 0) { leapT = 4.5 + Math.random() * 6; spawnAmbientLeap(); }
+    for (let i = leaps.length - 1; i >= 0; i--) {
+      const L = leaps[i];
+      L.t += dt;
+      if (L.t >= L.dur) {
+        spawnRipple(L.x0 + L.span, L.y0, 44);
+        spawnSplash(L.x0 + L.span, L.y0, 6, 0xdff6ff, 0.65);
+        if (L.spr.parent) L.spr.parent.removeChild(L.spr);
+        leaps.splice(i, 1);
+        continue;
+      }
+      const p = L.t / L.dur;
+      const vy = -Math.cos(p * Math.PI) * Math.PI * L.arc / L.dur;
+      L.spr.position.set(L.x0 + L.span * p, L.y0 - Math.sin(p * Math.PI) * L.arc);
+      L.spr.rotation = Math.atan2(vy, L.span / L.dur) * 0.85;
+      L.spr.alpha = 0.62 * Math.min(1, p * 6) * Math.min(1, (1 - p) * 6);
+    }
     for (const s of shadows) {
       s.x += s.vx * dt;
       if (s.x > 1340) s.x = 350;
@@ -653,6 +703,12 @@
     let xp = Math.round(sp.xp * (1 + qIdx * 0.12) * (1 + r.luck * 0.35));
     if (isNew) xp += 150;
 
+    // new species hop straight into the Fish Tank while there is room
+    if (isNew) {
+      if (!Array.isArray(state.tank)) state.tank = [];
+      if (state.tank.length < 6 && !state.tank.includes(sp.id)) state.tank.push(sp.id);
+    }
+
     e.count++;
     if (size > e.maxSize) { e.maxSize = size; e.maxWeight = weight; }
     if (qIdx > e.bestQuality) e.bestQuality = qIdx;
@@ -686,8 +742,79 @@
   }
 
   /* ------------------------------------------------------------
-     RESULT MODAL
+     RESULT MODAL + POSTCARDS
      ------------------------------------------------------------ */
+  function wrapLines(ctx, text, maxW) {
+    const words = String(text || '').split(/\s+/);
+    const lines = []; let cur = '';
+    for (const w of words) {
+      const test = cur ? cur + ' ' + w : w;
+      if (!cur || ctx.measureText(test).width <= maxW) cur = test;
+      else { lines.push(cur); cur = w; }
+    }
+    if (cur) lines.push(cur);
+    return lines;
+  }
+
+  function buildPostcard(res) {
+    const sp = res.sp, tier = TIERS[sp.tier], qual = res.quality, varnt = res.variant;
+    const realmR = REALM_BY_ID[sp.realm] || realm;
+    const c = Art.makeCanvas(900, 600), g = c.getContext('2d');
+    Art.drawBackgroundInto(g, realmR, 0, 0, 900, 600);
+    // soft dark bands so the lettering stays readable over any painted scene
+    let gr = g.createLinearGradient(0, 0, 0, 80);
+    gr.addColorStop(0, 'rgba(4,9,18,0.62)'); gr.addColorStop(1, 'rgba(4,9,18,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 900, 80);
+    gr = g.createLinearGradient(0, 235, 0, 600);
+    gr.addColorStop(0, 'rgba(4,9,18,0)'); gr.addColorStop(0.42, 'rgba(4,9,18,0.68)'); gr.addColorStop(1, 'rgba(4,9,18,0.94)');
+    g.fillStyle = gr; g.fillRect(0, 235, 900, 365);
+    g.strokeStyle = 'rgba(255,255,255,0.22)'; g.lineWidth = 2; g.strokeRect(12, 12, 876, 576);
+    // catch portrait
+    const fw = 520, fh = fw * 200 / 360;
+    g.save();
+    g.shadowColor = tier.color; g.shadowBlur = 30;
+    Art.drawFishInto(g, sp, (900 - fw) / 2, 64, fw, fh);
+    g.restore();
+    // header stamp
+    g.textAlign = 'left'; g.font = '800 14px "Trebuchet MS", sans-serif'; g.fillStyle = 'rgba(234,246,255,0.9)';
+    g.fillText("ANGLER'S ATLAS", 34, 46);
+    g.textAlign = 'right'; g.font = '700 13px "Trebuchet MS", sans-serif'; g.fillStyle = tier.color;
+    g.fillText(realmR.name.toUpperCase(), 866, 46);
+    // title + stats
+    g.textAlign = 'center';
+    g.save(); g.shadowColor = 'rgba(0,0,0,0.75)'; g.shadowBlur = 12;
+    g.font = '800 42px "Trebuchet MS", sans-serif'; g.fillStyle = tier.color;
+    g.fillText(sp.name, 450, 418);
+    g.restore();
+    g.font = '700 14.5px "Trebuchet MS", sans-serif'; g.fillStyle = '#d6e6f4';
+    g.fillText(`${tier.name}  ·  ${realmR.name}${varnt.id !== 'normal' ? '  ·  ' + varnt.name : ''}`, 450, 448);
+    g.font = '700 14.5px "Trebuchet MS", sans-serif'; g.fillStyle = '#ffd166';
+    g.fillText(`${fmtSize(res.size)}  ·  ${fmtWeight(res.weight)}  ·  ${qual.name} quality`, 450, 474);
+    g.font = 'italic 15px "Trebuchet MS", sans-serif'; g.fillStyle = '#c3d6e8';
+    const loreLines = wrapLines(g, sp.desc, 760).slice(0, 2);
+    loreLines.forEach((ln, i) => {
+      if (i === 1 && wrapLines(g, sp.desc, 760).length > 2) ln = ln.replace(/\s+\S*$/, '…');
+      g.fillText(ln, 450, 506 + i * 21);
+    });
+    g.font = '700 10.5px "Trebuchet MS", sans-serif'; g.fillStyle = 'rgba(159,184,207,0.75)';
+    g.fillText('CAUGHT IN THE WILD  ·  ANGLER\'S ATLAS', 450, 572);
+    return c;
+  }
+
+  function savePostcard(res) {
+    try {
+      const c = buildPostcard(res);
+      const a = document.createElement('a');
+      a.download = 'anglers-atlas-' + res.sp.id + '.png';
+      a.href = c.toDataURL('image/png');
+      document.body.appendChild(a); a.click(); a.remove();
+      toast('Postcard saved!', 'cyan');
+      Sound.play('click');
+    } catch (e) {
+      toast('Could not save postcard.', 'warn');
+    }
+  }
+
   function showResult(res) {
     const sp = res.sp, tier = TIERS[sp.tier], qual = res.quality, varnt = res.variant;
     const badges = [];
@@ -708,13 +835,18 @@
         <div><span>Technique</span><b>${STYLES[sp.style].name}</b></div>
       </div>
       <p class="lore">${sp.desc}</p>
-      <button class="primary" id="resultContinue">Continue</button>
+      <div class="result-actions">
+        <button class="secondary" id="resultPostcard">Save Postcard</button>
+        <button class="primary" id="resultContinue">Continue</button>
+      </div>
     </div>`;
     openModal('result', html, true);
     const cv = document.getElementById('resultCanvas');
     if (cv) Art.drawFishInto(cv.getContext('2d'), sp, 0, 0, cv.width, cv.height);
     const btn = document.getElementById('resultContinue');
     if (btn) btn.onclick = () => { Sound.play('click'); closeModal(); };
+    const postcardBtn = document.getElementById('resultPostcard');
+    if (postcardBtn) postcardBtn.onclick = () => savePostcard(res);
     if (sp.tier >= 3) Sound.play('rare');
   }
 
@@ -724,6 +856,7 @@
   function openModal(id, html, locked) {
     if (transition) return;
     if (mode === 'fight' && id !== 'result' && id !== 'help') return;
+    stopTankAnim();
     modalOpen = id; modalLocked = !!locked;
     sheet.className = 'sheet sheet-' + id;
     sheet.innerHTML = html;
@@ -733,6 +866,7 @@
   }
   function closeModal() {
     if (!modalOpen) return;
+    stopTankAnim();
     modalOpen = null; modalLocked = false;
     modalRoot.classList.add('hidden');
     sheet.innerHTML = '';
@@ -903,6 +1037,237 @@
   }
 
   /* ------------------------------------------------------------
+     FISH TANK (CHILL AQUARIUM)
+     ------------------------------------------------------------ */
+  function tankList() {
+    if (!Array.isArray(state.tank)) state.tank = [];
+    state.tank = state.tank.filter((id, i, a) => SPECIES_BY_ID[id] && compHas(id) && a.indexOf(id) === i).slice(0, 6);
+    return state.tank;
+  }
+
+  function tankCardHtml(sp, inTank) {
+    const tier = TIERS[sp.tier];
+    return `<button class="tank-card ${inTank ? 'in' : ''}" data-tank-fish="${sp.id}" title="${inTank ? 'Remove from tank' : 'Add to tank'}">
+      <canvas width="120" height="66" data-tank-thumb="${sp.id}"></canvas>
+      <span style="color:${tier.color}">${sp.name}</span>
+      ${inTank ? '<em>IN TANK</em>' : ''}
+    </button>`;
+  }
+
+  function tankHtml() {
+    const ids = tankList();
+    const caught = SPECIES.filter(sp => compHas(sp.id));
+    const cards = caught.map(sp => tankCardHtml(sp, ids.includes(sp.id))).join('');
+    return `<div class="modal-head"><h2>The Fish Tank</h2><div class="head-note">A calm corner for your catches · <span id="tankCount">${ids.length}</span> / 6 swimming</div><button class="xbtn" data-close>✕</button></div>
+      <div class="tank-layout">
+        <div class="tank-main">
+          <div class="tank-frame">
+            <canvas id="tankCanvas" width="720" height="420"></canvas>
+            <div class="tank-empty ${ids.length ? 'hidden' : ''}">Your tank is quiet… add a caught fish from the list.</div>
+          </div>
+          <div class="tank-caption">Tap a fish on the right to add or remove it. New species slip in automatically when there's room. Just watch them swim.</div>
+        </div>
+        <div class="tank-side">
+          <h4>Caught fish <small id="tankSideCount">${ids.length} / 6 in tank</small></h4>
+          ${caught.length ? `<div class="tank-grid">${cards}</div>` : `<div class="tank-none">No fish caught yet. Land your first catch and it will have a home here.</div>`}
+        </div>
+      </div>`;
+  }
+
+  function decorateTankThumbs() {
+    sheet.querySelectorAll('canvas[data-tank-thumb]').forEach(cv => {
+      const sp = SPECIES_BY_ID[cv.dataset.tankThumb];
+      if (sp) Art.drawFishInto(cv.getContext('2d'), sp, 0, 0, cv.width, cv.height);
+    });
+  }
+  function bindTankCards() {
+    sheet.querySelectorAll('[data-tank-fish]').forEach(btn => {
+      btn.addEventListener('click', () => toggleTank(btn.dataset.tankFish));
+    });
+  }
+  function decorateTank() {
+    decorateTankThumbs();
+    bindTankCards();
+    const cv = document.getElementById('tankCanvas');
+    if (cv) startTankAnim(cv);
+  }
+
+  function updateTankSide() {
+    const ids = tankList();
+    const countEl = document.getElementById('tankCount');
+    if (countEl) countEl.textContent = ids.length;
+    const sideCount = document.getElementById('tankSideCount');
+    if (sideCount) sideCount.textContent = ids.length + ' / 6 in tank';
+    const grid = sheet.querySelector('.tank-grid');
+    if (grid) {
+      const caught = SPECIES.filter(sp => compHas(sp.id));
+      grid.innerHTML = caught.map(sp => tankCardHtml(sp, ids.includes(sp.id))).join('');
+      decorateTankThumbs();
+      bindTankCards();
+    }
+    const empty = sheet.querySelector('.tank-empty');
+    if (empty) empty.classList.toggle('hidden', ids.length > 0);
+    if (tankAnim) syncTankFish(tankAnim);
+  }
+
+  function toggleTank(id) {
+    if (!SPECIES_BY_ID[id] || !compHas(id)) return;
+    const ids = tankList();
+    if (ids.includes(id)) {
+      state.tank = ids.filter(x => x !== id);
+      Sound.play('click');
+      toast(`${SPECIES_BY_ID[id].name} settles back into the compendium`, 'cyan');
+    } else {
+      if (ids.length >= 6) { toast('The tank is full (6 fish) — take one out first.', 'warn'); return; }
+      state.tank = ids.concat([id]);
+      Sound.play('plop');
+      toast(`${SPECIES_BY_ID[id].name} joins the tank`, 'cyan');
+    }
+    save();
+    updateTankSide();
+  }
+
+  function openTank() {
+    if (modalOpen === 'tank') { sheet.innerHTML = tankHtml(); decorateTank(); return; }
+    openModal('tank', tankHtml());
+    decorateTank();
+  }
+
+  function stopTankAnim() {
+    if (tankAnim) { cancelAnimationFrame(tankAnim.raf); tankAnim = null; }
+  }
+
+  function tankFishDim(sp) {
+    return clamp(122 + sp.tier * 24, 122, 212);
+  }
+
+  function syncTankFish(anim) {
+    const ids = tankList();
+    anim.fish = anim.fish.filter(f => ids.includes(f.id));
+    const have = {};
+    for (const f of anim.fish) have[f.id] = true;
+    for (const id of ids) {
+      if (have[id]) continue;
+      const sp = SPECIES_BY_ID[id]; if (!sp) continue;
+      const rnd = Art.mulberry32(Art.hashStr(id + '-tank'));
+      const dw = tankFishDim(sp);
+      const maxAmpX = Math.max(60, 360 - dw * 0.46 - 14);
+      anim.fish.push({
+        id, sp, src: Art.getFishCanvas(sp), dw, dh: dw * 200 / 360,
+        cx: 360, cy: 200 + (rnd() - 0.5) * 36,
+        ampX: Math.min(maxAmpX, 90 + rnd() * 145),
+        ampY: 42 + rnd() * 54,
+        sx: 0.18 + rnd() * 0.17, sy: 0.34 + rnd() * 0.28,
+        phx: rnd() * 6.28, phy: rnd() * 6.28,
+        dir: rnd() < 0.5 ? 1 : -1,
+        tilt: 0.015 + rnd() * 0.035,
+        ph: rnd() * 6.28
+      });
+    }
+  }
+
+  function startTankAnim(canvas) {
+    stopTankAnim();
+    const ctx = canvas.getContext('2d');
+    const rnd = Art.mulberry32(Art.hashStr(realm.id + '-tank-bg'));
+    const anim = {
+      canvas, ctx, raf: 0, t: 0, fish: [],
+      plants: Array.from({ length: 7 }, () => ({
+        x: 30 + rnd() * 660, h: 70 + rnd() * 120, ph: rnd() * 6.28,
+        col: rnd() < 0.5 ? realm.pal.accent : realm.pal.glow, blades: 2 + Math.floor(rnd() * 3)
+      })),
+      bubbles: Array.from({ length: 16 }, () => ({
+        x: rnd() * 720, off: rnd() * 420, spd: 16 + rnd() * 32, r: 1.6 + rnd() * 3.4, ph: rnd() * 6.28
+      }))
+    };
+    tankAnim = anim;
+    syncTankFish(anim);
+    let last = performance.now();
+    function frame(now) {
+      if (tankAnim !== anim) return;
+      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
+      anim.t += dt;
+      drawTankFrame(anim);
+      anim.raf = requestAnimationFrame(frame);
+    }
+    anim.raf = requestAnimationFrame(frame);
+  }
+
+  function drawTankFrame(anim) {
+    const ctx = anim.ctx, t = anim.t, W2 = 720, H2 = 420;
+    const pal = realm.pal;
+    let gr = ctx.createLinearGradient(0, 0, 0, H2);
+    gr.addColorStop(0, pal.waterA); gr.addColorStop(0.55, pal.waterB); gr.addColorStop(1, pal.waterC);
+    ctx.fillStyle = gr; ctx.fillRect(0, 0, W2, H2);
+    // light shafts
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 5; i++) {
+      const rx = 40 + i * 150 + Math.sin(t * 0.22 + i * 1.7) * 22;
+      const lg = ctx.createLinearGradient(rx, 0, rx + 70, H2);
+      lg.addColorStop(0, Art.rgba(pal.glow, 0.14)); lg.addColorStop(1, Art.rgba(pal.glow, 0));
+      ctx.fillStyle = lg;
+      ctx.beginPath(); ctx.moveTo(rx - 26, 0); ctx.lineTo(rx + 44, 0); ctx.lineTo(rx + 118, H2); ctx.lineTo(rx + 8, H2); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+    // sandy bed
+    ctx.fillStyle = Art.mix(pal.near, pal.accent, 0.16);
+    ctx.beginPath(); ctx.moveTo(0, H2);
+    for (let x = 0; x <= W2; x += 24) ctx.lineTo(x, H2 - 34 - Math.sin(x * 0.014 + 1.2) * 9 - Math.sin(x * 0.031) * 5);
+    ctx.lineTo(W2, H2); ctx.closePath(); ctx.fill();
+    // swaying plants
+    ctx.lineCap = 'round';
+    for (const p of anim.plants) {
+      for (let b = 0; b < p.blades; b++) {
+        const bx = p.x + (b - (p.blades - 1) / 2) * 9;
+        const sway = Math.sin(t * 0.85 + p.ph + b * 0.9) * (10 + p.h * 0.08);
+        ctx.strokeStyle = Art.rgba(p.col, 0.62 - b * 0.09);
+        ctx.lineWidth = 4.5 - b * 0.6;
+        ctx.beginPath();
+        ctx.moveTo(bx, H2 - 26);
+        ctx.quadraticCurveTo(bx + sway * 0.4, H2 - 26 - p.h * 0.55, bx + sway, H2 - 26 - p.h);
+        ctx.stroke();
+      }
+    }
+    // bubbles
+    for (const bl of anim.bubbles) {
+      const y = H2 - 26 - ((t * bl.spd + bl.off) % (H2 - 34));
+      const x = bl.x + Math.sin(t * 1.1 + bl.ph) * 14;
+      const a = 0.14 + 0.28 * Math.min(1, y / 360);
+      ctx.strokeStyle = Art.rgba(pal.glow, a);
+      ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.arc(x, y, bl.r, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = Art.rgba('#ffffff', a * 0.35);
+      ctx.beginPath(); ctx.arc(x - bl.r * 0.3, y - bl.r * 0.3, bl.r * 0.34, 0, Math.PI * 2); ctx.fill();
+    }
+    // fish gliding on gentle lissajous paths
+    ctx.imageSmoothingEnabled = true;
+    for (const f of anim.fish) {
+      const x = f.cx + Math.sin(t * f.sx + f.phx) * f.ampX;
+      const y = f.cy + Math.sin(t * f.sy + f.phy) * f.ampY + Math.sin(t * 1.6 + f.ph) * 4;
+      const vx = Math.cos(t * f.sx + f.phx) * f.ampX * f.sx;
+      if (Math.abs(vx) > 3) f.dir = vx >= 0 ? 1 : -1;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(Math.sin(t * 0.9 + f.ph) * f.tilt * f.dir);
+      ctx.scale(f.dir, 1);
+      ctx.globalAlpha = 0.97;
+      ctx.drawImage(f.src, -f.dw / 2, -f.dh / 2, f.dw, f.dh);
+      ctx.restore();
+    }
+    // surface shimmer + glass vignette
+    ctx.strokeStyle = Art.rgba(pal.glow, 0.22); ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let x = 0; x <= W2; x += 30) {
+      const y = 12 + Math.sin(x * 0.02 + t * 0.9) * 4;
+      if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    gr = ctx.createRadialGradient(W2 / 2, H2 * 0.44, H2 * 0.32, W2 / 2, H2 * 0.5, H2 * 0.92);
+    gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.36)');
+    ctx.fillStyle = gr; ctx.fillRect(0, 0, W2, H2);
+  }
+
+  /* ------------------------------------------------------------
      TACKLE SHOP
      ------------------------------------------------------------ */
   function shopHtml() {
@@ -1007,7 +1372,7 @@
         </ol>
         <h3>Techniques</h3>
         <div class="help-styles">${styleRows}</div>
-        <p class="help-foot">Everything is playable with mouse or touch alone — Song of the Catch has on-screen ◀ ▶ ● buttons, and the keyboard shortcuts (←/→ or A/D, SPACE) still work too. Coins buy rods (easier fights, better quality and luck) and permanent bait unlocks. Progress saves automatically. Press ESC to close menus. Sound on/off is the ♪ button.</p>
+        <p class="help-foot">Everything is playable with mouse or touch alone — Song of the Catch has on-screen ◀ ▶ ● buttons, and the keyboard shortcuts (←/→ or A/D, SPACE) still work too. Coins buy rods (easier fights, better quality and luck) and permanent bait unlocks. Progress saves automatically. Press ESC to close menus. Sound on/off is the ♪ button. The <b>Tank</b> is a quiet corner where your catches swim, and each result card can be saved as a postcard.</p>
       </div>`;
   }
   function openHelp(lock) {
@@ -1328,6 +1693,7 @@
         if (id === 'atlas') openAtlas();
         else if (id === 'compendium') openCompendium();
         else if (id === 'shop') openShop();
+        else if (id === 'tank') openTank();
         else if (id === 'help') openHelp(false);
       });
     });
@@ -1478,6 +1844,9 @@
     get biteStage() { return biteStage; },
     get castFail() { return castFail; },
     get power() { return power; },
+    get leaps() { return leaps.length; },
+    get tank() { return tankList().slice(); },
+    spawnLeap() { return !!spawnAmbientLeap(true); },
     forceNextDoubleBite() { forceDoubleBite = true; },
     skipWait() { if (mode === 'wait' && pending) waitT = 0.0001; },
     winFight() { if (mini && !mini.finished) { mini.won = true; mini.progress = 1; mini.finished = true; } },
@@ -1486,6 +1855,7 @@
       if (id === 'atlas') openAtlas();
       else if (id === 'compendium') openCompendium();
       else if (id === 'shop') openShop();
+      else if (id === 'tank') openTank();
       else if (id === 'help') openHelp(false);
     },
     closeModal,

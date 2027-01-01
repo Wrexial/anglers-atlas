@@ -434,6 +434,51 @@ button.owned.active { color: #06121c; background: linear-gradient(180deg, #8af0b
 .help-style.locked span { color: #7f93aa; }
 .help-foot { font-size: 11.5px; color: #8fa9c0; margin: 12px 0 0; }
 
+/* ---------------- fish tank ---------------- */
+.tank-layout { display: grid; grid-template-columns: 1fr 330px; gap: 16px; align-items: start; }
+.tank-frame {
+  position: relative; border-radius: 16px; overflow: hidden;
+  border: 1px solid rgba(127, 232, 255, .25); background: #041018;
+  box-shadow: inset 0 0 40px rgba(0, 0, 0, .4), 0 10px 30px rgba(0, 0, 0, .35);
+}
+.tank-frame canvas { display: block; width: 100%; height: auto; aspect-ratio: 720 / 420; }
+.tank-empty {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  font-size: 13px; font-weight: 700; color: #cfe6f5; background: rgba(4, 10, 18, .72);
+  border: 1px dashed rgba(127, 232, 255, .35); border-radius: 999px; padding: 10px 18px; white-space: nowrap;
+}
+.tank-empty.hidden { display: none; }
+.tank-caption { font-size: 11.5px; color: #8fa9c0; margin-top: 9px; line-height: 1.45; }
+.tank-side {
+  background: rgba(8, 16, 28, .72); border: 1px solid rgba(127, 232, 255, .2);
+  border-radius: 14px; padding: 10px 12px 12px;
+}
+.tank-side h4 {
+  margin: 2px 0 8px; font-size: 12.5px; letter-spacing: 1.4px; color: #7fe8ff; text-transform: uppercase;
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+}
+.tank-side h4 small { color: #7f93aa; letter-spacing: .4px; font-weight: 600; text-transform: none; font-size: 11px; }
+.tank-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; max-height: 430px; overflow-y: auto; padding-right: 4px; }
+.tank-card {
+  position: relative; display: flex; flex-direction: column; gap: 3px; align-items: stretch;
+  padding: 4px 4px 5px; border-radius: 10px; cursor: pointer; font-family: inherit;
+  background: rgba(255, 255, 255, .03); border: 1px solid rgba(255, 255, 255, .08);
+  color: #cfe0f0; transition: border-color .12s, transform .12s, background .12s, box-shadow .12s;
+}
+.tank-card canvas { display: block; width: 100%; height: auto; border-radius: 7px; background: rgba(0, 0, 0, .28); }
+.tank-card span { font-size: 10.5px; font-weight: 700; letter-spacing: .2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 2px; }
+.tank-card em {
+  font-style: normal; position: absolute; top: 7px; right: 7px;
+  font-size: 8px; font-weight: 800; letter-spacing: .6px; color: #06121c;
+  background: #7fe8ff; padding: 2px 5px; border-radius: 999px;
+}
+.tank-card:hover { border-color: rgba(127, 232, 255, .45); transform: translateY(-1px); }
+.tank-card.in {
+  border-color: rgba(127, 232, 255, .65); background: rgba(127, 232, 255, .07);
+  box-shadow: 0 0 0 1px rgba(127, 232, 255, .25);
+}
+.tank-none { font-size: 12px; line-height: 1.5; color: #9fb6cc; padding: 6px 2px; }
+
 /* ---------------- result ---------------- */
 .sheet-result .result { text-align: center; }
 .badges { display: flex; justify-content: center; gap: 6px; min-height: 22px; margin-bottom: 4px; }
@@ -465,13 +510,22 @@ button.primary {
   transition: transform .12s, box-shadow .12s;
 }
 button.primary:hover { transform: translateY(-1px); box-shadow: 0 10px 28px rgba(127, 232, 255, .4); }
+.result-actions { display: flex; gap: 8px; align-items: stretch; }
+.result-actions .primary { flex: 1; }
+button.secondary {
+  flex: none; font-family: inherit; font-weight: 800; font-size: 12.5px; letter-spacing: .6px;
+  color: #cfe6f5; background: linear-gradient(180deg, rgba(20, 38, 58, .85), rgba(10, 20, 34, .85));
+  border: 1px solid rgba(127, 232, 255, .3); border-radius: 11px; padding: 11px 14px;
+  cursor: pointer; white-space: nowrap; transition: all .12s;
+}
+button.secondary:hover { color: #fff; border-color: rgba(127, 232, 255, .7); box-shadow: 0 0 14px rgba(127, 232, 255, .2); transform: translateY(-1px); }
 
 /* ---------------- scrollbars / error box ---------------- */
-.sheet::-webkit-scrollbar, .fish-grid::-webkit-scrollbar, .detail::-webkit-scrollbar, .shop-cols::-webkit-scrollbar, .tabs::-webkit-scrollbar, .realm-grid::-webkit-scrollbar { width: 8px; height: 8px; }
-.sheet::-webkit-scrollbar-thumb, .fish-grid::-webkit-scrollbar-thumb, .detail::-webkit-scrollbar-thumb, .shop-cols::-webkit-scrollbar-thumb, .tabs::-webkit-scrollbar-thumb, .realm-grid::-webkit-scrollbar-thumb {
+.sheet::-webkit-scrollbar, .fish-grid::-webkit-scrollbar, .detail::-webkit-scrollbar, .shop-cols::-webkit-scrollbar, .tabs::-webkit-scrollbar, .realm-grid::-webkit-scrollbar, .tank-grid::-webkit-scrollbar { width: 8px; height: 8px; }
+.sheet::-webkit-scrollbar-thumb, .fish-grid::-webkit-scrollbar-thumb, .detail::-webkit-scrollbar-thumb, .shop-cols::-webkit-scrollbar-thumb, .tabs::-webkit-scrollbar-thumb, .realm-grid::-webkit-scrollbar-thumb, .tank-grid::-webkit-scrollbar-thumb {
   background: rgba(127, 232, 255, .25); border-radius: 6px;
 }
-.sheet::-webkit-scrollbar-track, .fish-grid::-webkit-scrollbar-track, .detail::-webkit-scrollbar-track, .shop-cols::-webkit-scrollbar-track, .tabs::-webkit-scrollbar-track, .realm-grid::-webkit-scrollbar-track { background: transparent; }
+.sheet::-webkit-scrollbar-track, .fish-grid::-webkit-scrollbar-track, .detail::-webkit-scrollbar-track, .shop-cols::-webkit-scrollbar-track, .tabs::-webkit-scrollbar-track, .realm-grid::-webkit-scrollbar-track, .tank-grid::-webkit-scrollbar-track { background: transparent; }
 
 #errbox {
   display: none; position: absolute; left: 6px; bottom: 6px; z-index: 99;
