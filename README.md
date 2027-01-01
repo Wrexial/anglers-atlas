@@ -75,7 +75,7 @@ index.html            stage, HUD and modal shells
 css/style.css         HUD, modals, shop, compendium, atlas styling
 vendor/pixi.min.js    PixiJS 8.24 (IIFE build, offline)
 js/data.js            realms, 96 species, rods, baits, tiers, styles
-docs/                 design reference notes (fishing minigame comparison)
+docs/                 design reference notes (fishing comparison, playtest personas)
 js/audio.js           WebAudio synth: SFX + generative realm music
 js/art.js             procedural painted fish sprites, silhouettes, realm backgrounds
 js/minigames.js       the 9 minigame state machines, drawn with Pixi Graphics
