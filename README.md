@@ -2,7 +2,7 @@
 
 **Play online:** <https://anglers-atlas.netlify.app>
 
-A 2D fishing RPG rendered with **PixiJS 8**, with procedurally painted raster artwork and a procedural WebAudio soundtrack. Progress from a sunset millpond to the Dreamlock — catch all **84 species** across **12 realms** and complete the Compendium.
+A 2D fishing RPG rendered with **PixiJS 8**, with procedurally painted raster artwork and a procedural WebAudio soundtrack. Progress from a sunset millpond to the Dreamlock — catch all **96 species** across **12 realms** and complete the Compendium.
 
 ![Idle — Mossbank Millpond](shots/01-idle.png)
 
@@ -37,17 +37,17 @@ PixiJS is vendored at `vendor/pixi.min.js`, so the game runs offline with no ins
 
 ## What's in it
 
-- **12 realms**: Mossbank Millpond, Coralwake Shallows, Brackwater Marsh, Emberfall Caldera, Mycelium Deeps, Hoarfrost Reach, Whisperwood Fen, Skyward Reach, Clockwork Foundry, The Styx, Astral Expanse, The Dreamlock — each with its own painted scene, weather particles, generative music and 7 species.
+- **12 realms**: Mossbank Millpond, Coralwake Shallows, Brackwater Marsh, Emberfall Caldera, Mycelium Deeps, Hoarfrost Reach, Whisperwood Fen, Skyward Reach, Clockwork Foundry, The Styx, Astral Expanse, The Dreamlock — each with its own painted scene, weather particles, generative music and 8 species.
 - **5 tiers**: Common, Uncommon, Rare, Legendary, Mythic. New realms, techniques and rods unlock as you level; higher-tier fish also have minimum levels.
-- **84 hand-written species** across 10 body plans (fish, longfish, eel, serpent, ray, jelly, squid, whale, comet, crab) and 20+ traits (scales, stripes, bioluminescence, magma veining, stars, runes, crystals, crowns, wings, icicles, flames, moss, tentacles, ghost trails…). Every sprite is painted to an offscreen canvas once and uploaded as a Pixi texture.
+- **96 hand-written species** across 10 body plans (fish, longfish, eel, serpent, ray, jelly, squid, whale, comet, crab) and 20+ traits (scales, stripes, bioluminescence, magma veining, stars, runes, crystals, crowns, wings, icicles, flames, moss, tentacles, ghost trails…). Every sprite is painted to an offscreen canvas once and uploaded as a Pixi texture.
 - **Casting & hooking**: charging has a sweet spot — releasing too early **underthrows**, holding too long **overthrows** (both fail, shown as red ends on the power bar). Bites take a few seconds of waiting (with nibbles), and rarer fish can **double-bite**: the first click only baits a second, faster strike, so you must set the hook twice.
 - **Targeting system**: cast distance picks depth (Shallows / Midwater / Deep) and bait picks affinity. Check the Compendium — it lists each fish's realm, depth, preferred bait, technique, size range and min level even before you catch it.
 - **9 minigame styles** whose difficulty scales with fish tier, realm, your level and your rod: Snap Strike, The Haul, Starweave Bar, Harpoon Mark, Line Tension, Song of the Catch, Line Tug, Current Trace and the multi-phase Legendary Duel.
 - **Size, weight, quality & variants**: 5 quality grades (Worn → Flawless) and 5 variants (Iridescent, Golden, Albino, Shadow). Every catch rolls length, weight, quality, variant, coin value and XP; personal records are tracked per species.
-- **6 rods** (fight ease, quality, luck) and **15 permanent bait unlocks** (including Mire Leech, Glowcap Spore, Oil Beetle and Spirit Bait, required by all mythics).
+- **7 rods** (fight ease, quality, luck — up to the Lv 32 Dreamweaver Rod) and **15 permanent bait unlocks** (including Mire Leech, Glowcap Spore, Oil Beetle and Spirit Bait, required by all mythics).
 - **Compendium** with progress bar, realm filters, silhouettes for uncaught fish, lore, hotspots and records. **World Atlas** with a lore entry for every zone, roster and bait info, and a cinematic **zone-travel transition** (veil, spinning gateway rings, sparks, camera push, arrival caption). **Tackle Shop** and **Help** included.
 - **Living world**: a 180-second **dawn → day → dusk → night** cycle plus per-realm **weather** (clear skies, drizzle, embers, snowfall, storms, dream fog…) affect bite speed, rare-fish odds, visuals and difficulty. Every fish lists a **best time of day** in the Compendium. Each realm has two **fishing spots** (balanced dock vs. wilder deep water) switched from the SPOT chip — swapping repaints the water and sky, adds a wild shoreline of reeds, lily pads, fireflies and mist (or returns to the calm dock), and changes the snag layout; active **feeding rings** (hotspots) boost rare odds and bite speed, and visible **snags** (lily pads, rocks, kelp, driftwood) can tangle a cast until you tap / press SPACE to free the line.
-- **Journal, goals & progression**: top-bar **Journal** with **daily goals** (claim coins + XP), **17 achievements**, **realm completion milestones** (+750 coins, +500 XP per realm), a **Creel** inventory, postcard album, full fishing log, favourite fish, tank decorations and Settings. Every catch lets you **Sell**, **Keep** in the Creel or **Release** for bonus XP. Tackle Shop adds **rod upgrades** (Tough Line / Keen Hook / Light Float, 2 tiers each) and **bait crafting** (Chum Bucket, Shimmer Paste, Calm Balm) using kept fish. Completing all 84 species triggers an **endgame celebration**.
+- **Journal, goals & progression**: top-bar **Journal** with **daily goals** (10 goal templates incl. wild-spot and rare-variant challenges; claim coins + XP), **20 achievements**, **realm completion milestones** (+750 coins, +500 XP per realm), a **Creel** inventory, postcard album, full fishing log, favourite fish, tank decorations and Settings. Every catch lets you **Sell**, **Keep** in the Creel or **Release** for bonus XP. Tackle Shop adds **rod upgrades** (Tough Line / Keen Hook / Light Float, 2 tiers each) and **bait crafting** (Chum Bucket, Shimmer Paste, Calm Balm) using kept fish. Completing all 96 species triggers an **endgame celebration**.
 - **Settings & save tools**: separate master / music / SFX volumes, reduced motion, larger text, high contrast, fullscreen, rest-until-next-phase, save export/import and reset. A guided **First Steps** tutorial walks new players through cast → hook → landing.
 - **Cloud Sync (optional)**: sign in from **Journal → Cloud** with an email magic link or Discord using the shared **Wrexial Game Cloud** Supabase account (the same account as Raidbound TCG). Local saves stay primary offline; while signed in, changes upload automatically after a short delay, sign-in reconciles newer cloud saves, and conflicting saves prompt **Use Cloud Save** or **Upload This Device**. Angler's Atlas uses its own RLS-protected `anglers_atlas_saves` table, so it never overwrites other games' saves.
 - **Chill corners**: a **Fish Tank** where up to 6 caught species glide around a live, realm-tinted aquarium (new species slip in automatically, with Kelp/Ruins/Lantern decorations); **Save Postcard** on every catch result card (archived in the Journal album); occasional wild fish leaping in the background; and a soft looping water/breeze bed under the generative music.
@@ -71,7 +71,7 @@ PixiJS is vendored at `vendor/pixi.min.js`, so the game runs offline with no ins
 index.html            stage, HUD and modal shells
 css/style.css         HUD, modals, shop, compendium, atlas styling
 vendor/pixi.min.js    PixiJS 8.24 (IIFE build, offline)
-js/data.js            realms, 84 species, rods, baits, tiers, styles
+js/data.js            realms, 96 species, rods, baits, tiers, styles
 js/audio.js           WebAudio synth: SFX + generative realm music
 js/art.js             procedural painted fish sprites, silhouettes, realm backgrounds
 js/minigames.js       the 9 minigame state machines, drawn with Pixi Graphics

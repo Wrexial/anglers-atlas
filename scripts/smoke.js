@@ -470,9 +470,8 @@ const CHROME_CANDIDATES = [
   await new Promise(r => setTimeout(r, 180));
   const hotspotSpawn = await page.evaluate(() => ({ spawned: window.AA.spawnHotspot(), count: window.AA.hotspots }));
   // complete every Millpond species to trigger the realm milestone
-  for (const spId of ['minnow', 'bluegill', 'dace', 'carp', 'pickerel', 'grandfather', 'moonveil']) {
-    const exists = await page.evaluate(id => !!window.GAME_DATA.SPECIES_BY_ID[id], spId);
-    if (!exists) continue;
+  const millpondIds = await page.evaluate(() => window.GAME_DATA.SPECIES_BY_REALM.millpond.map(sp => sp.id));
+  for (const spId of millpondIds) {
     await page.evaluate(id => window.AA.debugFight(id), spId);
     await new Promise(r => setTimeout(r, 120));
     await page.evaluate(() => window.AA.winFight());
@@ -481,7 +480,31 @@ const CHROME_CANDIDATES = [
     await new Promise(r => setTimeout(r, 100));
   }
   const milestoneInfo = await page.evaluate(() => ({ millpond: !!window.AA.state.milestones.millpond, comp: Object.keys(window.AA.state.comp).length, ach: Object.keys(window.AA.state.ach).length }));
+  if (!milestoneInfo.millpond) throw new Error('REALM MILESTONE FAILED: ' + JSON.stringify(milestoneInfo));
   console.log('SYSTEMS:', JSON.stringify({ questCount, envNight, envRest, albumCount, keptN, coinsBeforeSell, afterSell, releaseInfo, coinsBeforeSellBtn, sellInfo, upgradeInfo, decorId, favId, settingsInfo, snagCast, tangleMode, hotspotSpawn, milestoneInfo }));
+
+  // --- content pass validation: 96 species (8 per realm), valid refs, 7th rod ---
+  const contentInfo = await page.evaluate(() => {
+    const D = window.GAME_DATA;
+    const ids = new Set(D.SPECIES.map(s => s.id));
+    const realmCounts = D.REALMS.map(r => D.SPECIES_BY_REALM[r.id].length);
+    const badRefs = D.SPECIES.filter(s => !D.REALM_BY_ID[s.realm] || !D.STYLES[s.style] ||
+      !D.DEPTHS.find(d => d.id === s.depth) || !D.BAITS.find(b => b.id === s.bait)).map(s => s.id);
+    const rod = D.RODS[D.RODS.length - 1];
+    return {
+      species: D.SPECIES.length, realms: D.REALMS.length, idsUnique: ids.size === D.SPECIES.length,
+      allEight: realmCounts.every(n => n === 8), realmCounts, badRefs,
+      rods: D.RODS.length, lastRod: rod && rod.name, lastRodLvl: rod && rod.level,
+      shapes: Array.from(new Set(D.SPECIES.map(s => s.shape))).length,
+      newSpecies: ['amberfin', 'squidlet', 'archer', 'ashbell', 'sporewing', 'rimecrab', 'fensquid', 'skyclaw', 'boilercrab', 'wisp', 'starsquid', 'reverie'].filter(id => !!D.SPECIES_BY_ID[id]).length
+    };
+  });
+  if (!(contentInfo.species === 96 && contentInfo.realms === 12 && contentInfo.idsUnique && contentInfo.allEight &&
+    contentInfo.badRefs.length === 0 && contentInfo.rods === 7 && contentInfo.lastRod === 'Dreamweaver Rod' &&
+    contentInfo.lastRodLvl === 32 && contentInfo.newSpecies === 12)) {
+    throw new Error('CONTENT CHECK FAILED: ' + JSON.stringify(contentInfo));
+  }
+  console.log('CONTENT:', JSON.stringify(contentInfo));
 
   // --- fishing spot swap: scene palette, decor and ambient change ---
   const spotBackdrop = await page.evaluate(() => {

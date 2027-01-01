@@ -313,7 +313,10 @@
     { id: 'tank_full', name: 'Full House', sym: '≈', desc: 'Fill your Fish Tank with 6 species.' },
     { id: 'postcard', name: 'Postcard Perfect', sym: '✉', desc: 'Save a catch postcard.' },
     { id: 'rich', name: 'Coin Purse', sym: '◆', desc: 'Hold 10,000 coins at once.' },
-    { id: 'atlas_complete', name: 'Atlas Complete', sym: '✺', desc: 'Catch all 84 species.' }
+    { id: 'half_atlas', name: 'Half the Atlas', sym: '◈', desc: 'Catch 48 different species.' },
+    { id: 'line_legend', name: 'Line Legend', sym: '⚔', desc: 'Land 100 fish.' },
+    { id: 'mythwright', name: 'Mythwright', sym: '♾', desc: 'Catch every realm\'s Mythic fish.' },
+    { id: 'atlas_complete', name: 'Atlas Complete', sym: '✺', desc: 'Catch all 96 species.' }
   ];
 
   function speciesTimePref(sp) {
@@ -1217,7 +1220,7 @@
     addXp(xp);
     const res = {
       sp, size, weight, quality, variant, qIdx, vIdx, coins, xp, isNew, newRecord,
-      bait: baitUsed, spotName: spot.name, todName: tod.name, todId: tod.id,
+      bait: baitUsed, spotName: spot.name, spotIdx: spot.idx, todName: tod.name, todId: tod.id,
       weatherName: wx.name, weatherId: wx.id, weatherRain: wx.rain || 0,
       when: Date.now()
     };
@@ -1301,7 +1304,9 @@
       () => add('quality', 2, { minQ: 2, key: 'q2' }, 'Catch 2 Fine or better fish', 150, 90),
       () => add('new', 1, { key: 'new' }, 'Discover a brand-new species', 220, 140),
       () => { const b = state.baits[Math.floor(rnd() * state.baits.length)]; const bn = (BAITS.find(x => x.id === b) || {}).name || b; add('bait', 2, { bait: b, key: b }, `Catch 2 fish on ${bn}`, 130, 80); },
-      () => { const ph = TOD_PHASES[Math.floor(rnd() * 4)]; add('tod', 2, { tod: ph.id, key: ph.id }, `Catch 2 fish during ${ph.name.toLowerCase()}`, 140, 90); }
+      () => { const ph = TOD_PHASES[Math.floor(rnd() * 4)]; add('tod', 2, { tod: ph.id, key: ph.id }, `Catch 2 fish during ${ph.name.toLowerCase()}`, 140, 90); },
+      () => add('spot', 2, { spotIdx: 1, key: 'wild' }, 'Catch 2 fish at a wilder spot', 160, 100),
+      () => add('variant', 1, { key: 'variant' }, 'Catch an unusual variant (Iridescent or rarer)', 200, 130)
     ];
     const order = templates.map((_, i) => i);
     for (let i = order.length - 1; i > 0; i--) {
@@ -1328,6 +1333,8 @@
         case 'new': ok = !!res.isNew; break;
         case 'bait': ok = res.bait === q.bait; break;
         case 'tod': ok = res.todId === q.tod; break;
+        case 'spot': ok = res.spotIdx === q.spotIdx; break;
+        case 'variant': ok = res.vIdx >= 1; break;
       }
       if (!ok) continue;
       q.progress = Math.min(q.target, (q.progress || 0) + 1);
@@ -1359,6 +1366,9 @@
     if (tankList().length >= 6) unlock('tank_full');
     if (state.postcards.length >= 1) unlock('postcard');
     if (state.coins >= 10000) unlock('rich');
+    if (state.stats.catches >= 100) unlock('line_legend');
+    if (caughtCount() >= Math.ceil(SPECIES.length / 2)) unlock('half_atlas');
+    if (REALMS.every(r => (SPECIES_BY_REALM[r.id] || []).some(sp => sp.tier === 4 && compHas(sp.id)))) unlock('mythwright');
     if (caughtCount() >= SPECIES.length) unlock('atlas_complete');
     // event-based achievements check the most recent catch log entry (also covers
     // achievements unlocked after the result is closed)
@@ -1638,6 +1648,7 @@
   function atlasHtml() {
     const sel = REALM_BY_ID[atlasSelected] || realm;
     const cards = REALMS.map(r => {
+      const totalInRealm = SPECIES_BY_REALM[r.id].length;
       const caught = SPECIES_BY_REALM[r.id].filter(sp => compHas(sp.id)).length;
       const locked = state.level < r.level;
       const here = r.id === state.realm;
@@ -1647,11 +1658,12 @@
         <div class="realm-body">
           <div class="realm-name">${r.name}${here ? ' <em>· here</em>' : ''}</div>
           <div class="realm-tag">${r.tag}</div>
-          <div class="realm-meta"><span>Lv ${r.level}+</span><span>${caught}/7 caught</span><span class="${locked ? 'locked-txt' : 'go'}">${locked ? 'LOCKED' : (here ? 'CURRENT' : 'VIEW')}</span></div>
+          <div class="realm-meta"><span>Lv ${r.level}+</span><span>${caught}/${totalInRealm} caught</span><span class="${locked ? 'locked-txt' : 'go'}">${locked ? 'LOCKED' : (here ? 'CURRENT' : 'VIEW')}</span></div>
         </div>
       </div>`;
     }).join('');
     const selCaught = SPECIES_BY_REALM[sel.id].filter(sp => compHas(sp.id)).length;
+    const selTotal = SPECIES_BY_REALM[sel.id].length;
     const selLocked = state.level < sel.level;
     const selHere = sel.id === state.realm;
     const roster = {};
@@ -1668,7 +1680,7 @@
       <div class="rd-tag">${sel.tag} &nbsp;•&nbsp; Lv ${sel.level}+</div>
       <div class="rd-desc">${sel.desc}</div>
       <div class="rd-lore"><b>LORE</b>${sel.lore || ''}</div>
-      <div class="rd-meta"><span>${selCaught} / 7 species caught</span>${rosterHtml}<span>Baits: ${baitNames}</span></div>
+      <div class="rd-meta"><span>${selCaught} / ${selTotal} species caught</span>${rosterHtml}<span>Baits: ${baitNames}</span></div>
       ${action}
     </div>`;
     return `<div class="modal-head"><h2>World Atlas</h2><div class="head-note">${REALMS.length} realms · ${SPECIES.length} species · ${caughtCount()} / ${SPECIES.length} discovered</div><button class="xbtn" data-close>✕</button></div>
@@ -2431,14 +2443,15 @@
     }
     if (tab === 'realms') {
       const rows = REALMS.map(r => {
+        const totalInRealm = SPECIES_BY_REALM[r.id].length;
         const caught = SPECIES_BY_REALM[r.id].filter(sp => compHas(sp.id)).length;
         const done = !!state.milestones[r.id];
         const locked = state.level < r.level;
-        const pct = Math.round(caught / 7 * 100);
+        const pct = Math.round(caught / totalInRealm * 100);
         return `<div class="realm-row ${done ? 'done' : ''} ${locked ? 'locked' : ''}">
-          <div class="rr-main"><b>${r.name}</b><span>${locked ? 'Lv ' + r.level + ' required' : `${caught} / 7 species`}</span></div>
+          <div class="rr-main"><b>${r.name}</b><span>${locked ? 'Lv ' + r.level + ' required' : `${caught} / ${totalInRealm} species`}</span></div>
           <div class="rr-bar"><i style="width:${pct}%"></i></div>
-          <div class="rr-status">${done ? 'COMPLETE ✓ +750c +500 XP' : (locked ? 'LOCKED' : 'Catch all 7 for +750 coins & +500 XP')}</div>
+          <div class="rr-status">${done ? 'COMPLETE ✓ +750c +500 XP' : (locked ? 'LOCKED' : `Catch all ${totalInRealm} for +750 coins & +500 XP`)}</div>
         </div>`;
       }).join('');
       const banner = state.completed

@@ -1,6 +1,6 @@
 /* ============================================================
    ANGLER'S ATLAS — data.js
-   Realms, baits, rods, and 84 fish across 12 worlds.
+   Realms, baits, rods, and 96 fish across 12 worlds.
    ============================================================ */
 (function () {
   'use strict';
@@ -32,7 +32,8 @@
     { id: 'runewood',  name: 'Runewood Rod',  cost: 750,  level: 5,  ease: 0.5,  quality: 0.3,  luck: 0.35, desc: 'Carved with patient runes that calm a thrashing line.' },
     { id: 'abyssal',   name: 'Abyssal Rod',   cost: 2400, level: 10, ease: 0.8,  quality: 0.45, luck: 0.6,  desc: 'Pressure-forged in the deep. Bends without breaking.' },
     { id: 'celestial', name: 'Celestial Rod', cost: 7500, level: 18, ease: 1.1,  quality: 0.6,  luck: 1.0,  desc: 'Strung with starlight. Fish seem to want to be caught by it.' },
-    { id: 'aeon',      name: 'Aeon Rod',      cost: 16000, level: 26, ease: 1.35, quality: 0.75, luck: 1.25, desc: 'Woven from moments that never happened. The fish practically jump on deck.' }
+    { id: 'aeon',      name: 'Aeon Rod',      cost: 16000, level: 26, ease: 1.35, quality: 0.75, luck: 1.25, desc: 'Woven from moments that never happened. The fish practically jump on deck.' },
+    { id: 'dreamweaver', name: 'Dreamweaver Rod', cost: 32000, level: 32, ease: 1.55, quality: 0.9, luck: 1.5, desc: 'Braided from patience and possibility. The line knows where the fish will be before you do.' }
   ];
 
   const BAITS = [
@@ -179,6 +180,9 @@
     S('moonveil', 'Moonveil Serpent', 'millpond', 4, 'duel', 'deep', 'spirit', 220, 420, 4200, 420, 'serpent',
       ['#1a1f4a', '#3a3f8a', '#b9c8ff', '#8ef0ff'], ['glow', 'scales', 'horns', 'wings', 'runes', 'stars'],
       'It only surfaces when the pond reflects a sky that is not there.'),
+    S('amberfin', 'Amberfin Roach', 'millpond', 1, 'aim', 'mid', 'worm', 20, 46, 28, 18, 'fish',
+      ['#5a3a1f', '#c98b3a', '#ffe0a8', '#7fc8b0'], ['scales', 'stripes', 'finCrest'],
+      'A bronze-backed roach that leaps for hovering insects. The millpond\'s favourite fair-weather acrobat.'),
 
     /* ---------------- 2. Coralwake Shallows ---------------- */
     S('dart', 'Clown Dart', 'coralwake', 0, 'tap', 'shallow', 'shrimp', 6, 15, 9, 10, 'fish',
@@ -202,6 +206,9 @@
     S('idol', 'Abyssal Idol', 'coralwake', 4, 'duel', 'deep', 'spirit', 260, 520, 5200, 460, 'jelly',
       ['#120a2e', '#3c2a7a', '#c9b3ff', '#7bffdf'], ['glow', 'tentacles', 'runes', 'crown', 'stars'],
       'A sunken god-idol that turned out to be breathing.'),
+    S('squidlet', 'Reef Squidlet', 'coralwake', 1, 'tension', 'mid', 'shrimp', 18, 40, 84, 30, 'squid',
+      ['#123a4a', '#2f9aa8', '#ffe0c8', '#ff8ad0'], ['tentacles', 'spots', 'glow'],
+      'A pocket-sized squid that flashes coral colours when it thinks nobody is looking.'),
 
     /* ---------------- Brackwater Marsh ---------------- */
     S('mudminnow', 'Mire Minnow', 'brackwater', 0, 'tap', 'shallow', 'mud', 6, 14, 12, 12, 'fish',
@@ -225,6 +232,9 @@
     S('willowisp', 'Will-o\'-the-Mire', 'brackwater', 4, 'duel', 'deep', 'spirit', 230, 460, 4600, 440, 'jelly',
       ['#0f1e18', '#2a4a3a', '#c8ffd8', '#ffe066'], ['ghost', 'glow', 'tentacles', 'stars', 'crown', 'runes'],
       'A lantern-light that lures anglers off the path. It is fishing for you.'),
+    S('archer', 'Tidepool Archerfish', 'brackwater', 1, 'aim', 'mid', 'mud', 20, 44, 64, 26, 'fish',
+      ['#2a3a2a', '#7a8a4a', '#e8f0c0', '#ffb347'], ['stripes', 'spinyFin', 'spots'],
+      'Spits a neat bead of water at passing insects, then waits for them to fall. A patient trickster of the tidepools.'),
 
     /* ---------------- 3. Emberfall Caldera ---------------- */
     S('cinderfry', 'Cinder Fry', 'emberfall', 0, 'tap', 'shallow', 'ember', 6, 16, 22, 16, 'fish',
@@ -248,6 +258,9 @@
     S('unquenched', 'The Unquenched', 'emberfall', 4, 'duel', 'deep', 'spirit', 240, 480, 5600, 480, 'serpent',
       ['#1a0508', '#6b0f1a', '#ff5a1f', '#ffe9a8'], ['flame', 'horns', 'runes', 'stars', 'crown', 'magma', 'teeth'],
       'A furnace with fins. Scholars believe the caldera is just its open mouth.'),
+    S('ashbell', 'Ashbell Jelly', 'emberfall', 1, 'bar', 'mid', 'ember', 26, 58, 120, 40, 'jelly',
+      ['#2a1418', '#8a3a3a', '#ffd0a8', '#ff7a3c'], ['glow', 'tentacles', 'magma'],
+      'Glows like a cooling coal beside the lava vents. Its trailing tendrils ring softly in the heat.'),
 
     /* ---------------- Mycelium Deeps ---------------- */
     S('sporefry', 'Sporefry', 'mycelium', 0, 'tap', 'shallow', 'spore', 5, 12, 38, 20, 'fish',
@@ -271,6 +284,9 @@
     S('hollow', 'The Hollow Choir', 'mycelium', 4, 'duel', 'deep', 'spirit', 220, 480, 6500, 540, 'squid',
       ['#0a0c18', '#262a4a', '#c8c8ff', '#8affd0'], ['tentacles', 'glow', 'runes', 'stars', 'teeth', 'crown'],
       'Every drip in the cavern is one of its voices. Listen closely and you will hear your own.'),
+    S('sporewing', 'Sporewing Ray', 'mycelium', 1, 'aim', 'mid', 'spore', 30, 70, 140, 46, 'ray',
+      ['#162a3a', '#3a7a8a', '#d8ffe8', '#c88aff'], ['wings', 'spots', 'glow'],
+      'Its wings are dusted with luminous spores. When it glides past, the water glitters behind it.'),
 
     /* ---------------- 4. Hoarfrost Reach ---------------- */
     S('icefry', 'Frostmite Smelt', 'hoarfrost', 0, 'tap', 'shallow', 'frost', 7, 18, 34, 20, 'fish',
@@ -294,6 +310,9 @@
     S('zeroth', 'The Zeroth', 'hoarfrost', 4, 'duel', 'deep', 'spirit', 280, 560, 6200, 520, 'whale',
       ['#020a16', '#0f3a5c', '#bff6ff', '#ffffff'], ['stars', 'glow', 'crown', 'crystals', 'runes'],
       'A fragment of the first winter, still travelling toward the end of time.'),
+    S('rimecrab', 'Rimeback Crab', 'hoarfrost', 1, 'aim', 'mid', 'frost', 16, 42, 155, 48, 'crab',
+      ['#123048', '#3a88b0', '#e8fbff', '#b9a8ff'], ['icicles', 'spikes', 'glow'],
+      'Its frost-rimed shell clicks like breaking ice as it sidles across the shallows.'),
 
     /* ---------------- 5. Whisperwood Fen ---------------- */
     S('dewfry', 'Dewfry Spryte', 'whisperwood', 0, 'tap', 'shallow', 'petal', 5, 13, 40, 22, 'fish',
@@ -317,6 +336,9 @@
     S('whisper', 'SHE-WHO-WHISPERS', 'whisperwood', 4, 'duel', 'deep', 'spirit', 300, 600, 7200, 560, 'jelly',
       ['#0c1018', '#2a3a4a', '#b6ffdf', '#ff8ae6'], ['tentacles', 'glow', 'runes', 'stars', 'crown'],
       'Every reed is one of her fingers. The fen dreams her dreams.'),
+    S('fensquid', 'Fenlight Squid', 'whisperwood', 1, 'rhythm', 'mid', 'petal', 24, 55, 160, 48, 'squid',
+      ['#1d2a2a', '#4a8a7a', '#e0ffe8', '#ffc8f0'], ['tentacles', 'glow', 'stars'],
+      'A drifting lantern of the reeds. Its arms pulse in time with the fireflies.'),
 
     /* ---------------- 6. Skyward Reach ---------------- */
     S('zephyr', 'Zephyr Minnow', 'skyward', 0, 'tap', 'shallow', 'storm', 6, 16, 55, 26, 'fish',
@@ -340,6 +362,9 @@
     S('heaven', 'The Unblinking Eye', 'skyward', 4, 'duel', 'deep', 'spirit', 300, 650, 8200, 600, 'ray',
       ['#1a1025', '#5a2a7a', '#ffd9a8', '#ffe066'], ['wings', 'glow', 'runes', 'crown', 'stars', 'teeth'],
       'An eye in the ceiling of the sky. When it blinks, thunder.'),
+    S('skyclaw', 'Skyclaw Drifter', 'skyward', 1, 'aim', 'mid', 'storm', 18, 40, 210, 56, 'crab',
+      ['#1a3a5a', '#5a9ac8', '#eaf8ff', '#ffe37a'], ['wings', 'glow', 'spikes'],
+      'Drifts on papery wing-fins between the cloud banks, snapping at anything that glints.'),
 
     /* ---------------- Clockwork Foundry ---------------- */
     S('rivet', 'Rivet Minnow', 'foundry', 0, 'tap', 'shallow', 'oil', 6, 15, 70, 30, 'fish',
@@ -363,6 +388,9 @@
     S('prime', 'THE PRIME MOVER', 'foundry', 4, 'duel', 'deep', 'spirit', 260, 560, 9000, 680, 'serpent',
       ['#12100c', '#3a3020', '#ffe8b0', '#8af0ff'], ['runes', 'glow', 'stars', 'crown', 'teeth', 'horns', 'scales'],
       'It turns the gears of the world. Catch it and everything stops for one perfect second.'),
+    S('boilercrab', 'Boiler Crab', 'foundry', 1, 'bar', 'mid', 'glow', 20, 44, 230, 58, 'crab',
+      ['#2a2018', '#8a5a2a', '#ffe0a8', '#ff9a3c'], ['spikes', 'runes', 'glow'],
+      'A brass-shelled crab that rides the warm outflow and ticks like a cooling engine.'),
 
     /* ---------------- 7. The Styx ---------------- */
     S('shade', 'Pale Shade', 'styx', 0, 'tap', 'shallow', 'soul', 10, 24, 70, 32, 'fish',
@@ -386,6 +414,9 @@
     S('ouroboros', 'OUROBOROS', 'styx', 4, 'duel', 'deep', 'spirit', 400, 999, 9500, 650, 'serpent',
       ['#05060c', '#25203f', '#b6ffdf', '#ff8ae6'], ['scales', 'runes', 'glow', 'crown', 'stars', 'teeth'],
       'A ring of scale that eats its own tail and calls it a living.'),
+    S('wisp', 'Soul Wisp', 'styx', 1, 'tap', 'mid', 'glow', 15, 35, 250, 60, 'jelly',
+      ['#14121e', '#3a3a6a', '#d8d0ff', '#5fffd0'], ['ghost', 'glow', 'tentacles', 'stars'],
+      'A cluster of pale lights that follows the ferry lanterns home.'),
 
     /* ---------------- 8. Astral Expanse ---------------- */
     S('mote', 'Stardust Mote', 'astral', 0, 'tap', 'shallow', 'star', 2, 8, 90, 36, 'comet',
@@ -409,6 +440,9 @@
     S('singularity', 'THE SINGULARITY', 'astral', 4, 'duel', 'deep', 'spirit', 450, 900, 11000, 720, 'serpent',
       ['#000000', '#14142e', '#c9b3ff', '#ff5fd2'], ['stars', 'glow', 'runes', 'teeth', 'crown', 'tentacles'],
       'Everything you have ever caught is inside it somewhere.'),
+    S('starsquid', 'Stardust Squid', 'astral', 1, 'aim', 'mid', 'star', 12, 28, 340, 75, 'squid',
+      ['#14143a', '#5a4ac8', '#f0e8ff', '#ff9ae6'], ['tentacles', 'glow', 'stars'],
+      'Its bell holds a slow constellation. Looking too long makes your line feel heavier.'),
 
     /* ---------------- 9. The Dreamlock ---------------- */
     S('sleeper', 'Sleeper Minnow', 'dreamlock', 0, 'tap', 'shallow', 'dream', 5, 15, 110, 40, 'fish',
@@ -431,7 +465,10 @@
       'It is dreaming you. Be polite.'),
     S('waking', 'THE WAKING', 'dreamlock', 4, 'duel', 'deep', 'spirit', 500, 1200, 14000, 800, 'serpent',
       ['#101018', '#3a3a6a', '#ffffff', '#ffd23c'], ['scales', 'glow', 'runes', 'crown', 'stars', 'wings', 'teeth'],
-      'The last fish. Catch it and the compendium closes its eyes.')
+      'The last fish. Catch it and the compendium closes its eyes.'),
+    S('reverie', 'Reverie Ray', 'dreamlock', 1, 'tug', 'mid', 'dream', 40, 90, 480, 92, 'ray',
+      ['#2a1a4a', '#6a5ad0', '#ffe8ff', '#8effd0'], ['wings', 'glow', 'stars', 'runes'],
+      'It swims through the shape of a half-remembered afternoon.')
   ];
 
   const DEPTHS = [
