@@ -18,6 +18,7 @@
   const SUPABASE_ANON_KEY = String(cfg.anonKey || cfg.key || DEFAULT_ANON_KEY || '');
 
   const SYNC_TABLE = 'anglers_atlas_saves';
+  const DERBY_TABLE = 'anglers_atlas_derby';
   const SYNC_META_KEY = 'anglers-atlas-sync-meta-v1';
   const SESSION_KEY = 'anglers-atlas-sync-auth-v1';
 
@@ -375,8 +376,39 @@
     return { updated_at: nowIso };
   }
 
+  async function fetchDerbyBoard(day) {
+    if (!isConfigured()) return [];
+    const d = String(day || '');
+    const path = '/rest/v1/' + DERBY_TABLE +
+      '?day=eq.' + encodeURIComponent(d) +
+      '&select=name,score,fish,updated_at&order=score.desc,updated_at.asc&limit=10';
+    const data = await request(path);
+    return Array.isArray(data) ? data : [];
+  }
+
+  async function submitDerbyScore(userId, accessToken, day, name, score, fish) {
+    if (!isConfigured()) throw new Error('Cloud sync is not configured.');
+    const token = accessToken || (readSession() && readSession().access_token);
+    if (!token) throw new Error('You are not signed in.');
+    const data = await request('/rest/v1/' + DERBY_TABLE + '?on_conflict=day,user_id', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + token,
+        Prefer: 'resolution=merge-duplicates,return=representation',
+      },
+      body: {
+        day: String(day || ''), user_id: userId, name: String(name || 'Angler').slice(0, 24),
+        score: Math.max(0, Math.round(Number(score) || 0)), fish: Math.max(0, Math.round(Number(fish) || 0)),
+        updated_at: new Date().toISOString(),
+      },
+    });
+    if (Array.isArray(data) && data.length) return data[0];
+    return null;
+  }
+
   window.Cloud = {
     SYNC_TABLE,
+    DERBY_TABLE,
     SYNC_META_KEY,
     SESSION_KEY,
     redirectUrl,
@@ -401,5 +433,7 @@
     signOut,
     fetchCloudSave,
     pushCloudSave,
+    fetchDerbyBoard,
+    submitDerbyScore,
   };
 })();

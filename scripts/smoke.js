@@ -547,6 +547,150 @@ const CHROME_CANDIDATES = [
   }
   console.log('SPOTS:', JSON.stringify({ backdrop: spotBackdrop, before: spotBefore, swapped: spotSwapped, wild: spotWild, back: spotBack }));
 
+  // --- content systems pass: lure/trawl, ice hole, orders/rumors, derby, traps, cooking, roe, technique, season ---
+  await page.evaluate(() => { window.AA.closeModal(); window.AA.forceRealm('millpond'); window.AA.setSpot(0); window.AA.clearSnags(); window.AA.forceNextTrawl(); window.AA.debugCast(0.85); });
+  await until(() => window.AA.mode === 'wait', 4000);
+  const lureWait = await page.evaluate(() => ({ trawling: window.AA.trawling, heat: window.AA.lureHeat }));
+  await page.mouse.click(640, 420);
+  await new Promise(r => setTimeout(r, 110));
+  await page.mouse.click(640, 420);
+  await new Promise(r => setTimeout(r, 110));
+  const lureHeat = await page.evaluate(() => window.AA.lureHeat);
+  await page.evaluate(() => window.AA.skipWait());
+  await until(() => window.AA.mode === 'bite', 4000);
+  for (let k = 0; k < 3; k++) {
+    await page.mouse.click(640, 420);
+    await new Promise(r => setTimeout(r, 280));
+    if ((await page.evaluate(() => window.AA.mode)) !== 'bite') break;
+  }
+  await until(() => window.AA.mode === 'fight', 3000);
+  await page.evaluate(() => window.AA.winFight());
+  await until(() => window.AA.mode === 'result', 3000);
+  const trawlInfo = await page.evaluate(() => ({ hasBonus: !!document.querySelector('.trawl-bonus'), text: /Trawl bonus/.test(document.getElementById('sheet').innerText) }));
+  await page.evaluate(() => window.AA.closeModal());
+  await new Promise(r => setTimeout(r, 150));
+
+  // Ice fishing third spot in Hoarfrost
+  await page.evaluate(() => { window.AA.forceRealm('hoarfrost'); window.AA.setSpot(2); window.AA.clearSnags(); window.AA.debugCast(0.5); });
+  await until(() => window.AA.mode === 'wait', 4000);
+  const iceInfo = await page.evaluate(() => ({ spot: window.AA.spot, iceT: window.AA.iceT, mode: window.AA.mode }));
+  await page.evaluate(() => { window.AA.forceRealm('millpond'); window.AA.setSpot(0); });
+  await new Promise(r => setTimeout(r, 200));
+
+  // Journal goals extras + inn order claim
+  await page.evaluate(() => window.AA.openJournal('quests'));
+  await new Promise(r => setTimeout(r, 350));
+  const journalExtras = await page.evaluate(() => ({
+    orders: document.querySelectorAll('.order-card').length,
+    rumors: document.querySelectorAll('.rumor-row').length,
+    derbyBanner: !!document.querySelector('.derby-banner')
+  }));
+  const order = await page.evaluate(() => {
+    const o = window.AA.state.orders[0];
+    return o ? { spId: o.spId, target: o.target, progress: o.progress || 0, done: o.done } : null;
+  });
+  await page.evaluate(() => window.AA.closeModal());
+  if (order && !order.done) {
+    for (let i = order.progress; i < order.target; i++) {
+      await page.evaluate(id => window.AA.debugFight(id), order.spId);
+      await new Promise(r => setTimeout(r, 120));
+      await page.evaluate(() => window.AA.winFight());
+      await until(() => window.AA.mode === 'result', 2500);
+      await page.evaluate(() => window.AA.closeModal());
+      await new Promise(r => setTimeout(r, 100));
+    }
+  }
+  await page.evaluate(() => window.AA.openJournal('quests'));
+  await new Promise(r => setTimeout(r, 300));
+  const orderClaimBtn = await page.$('[data-claim-order="0"]');
+  if (orderClaimBtn) await orderClaimBtn.click();
+  await new Promise(r => setTimeout(r, 200));
+  const orderClaimed = await page.evaluate(() => !!(window.AA.state.orders[0] && window.AA.state.orders[0].claimed));
+
+  // Daily Derby start -> catch -> finish modal -> mocked leaderboard
+  await page.evaluate(() => window.AA.openJournal('quests'));
+  await new Promise(r => setTimeout(r, 250));
+  await page.click('[data-start-derby]');
+  await new Promise(r => setTimeout(r, 300));
+  const derbyStart = await page.evaluate(() => ({ t: window.AA.derby && window.AA.derby.t, chip: document.getElementById('derbyChip').classList.contains('active') }));
+  await page.evaluate(() => window.AA.debugFight('minnow'));
+  await new Promise(r => setTimeout(r, 140));
+  await page.evaluate(() => window.AA.winFight());
+  await until(() => window.AA.mode === 'result', 2500);
+  const derbyMid = await page.evaluate(() => ({ score: window.AA.derby && window.AA.derby.score, fish: window.AA.derby && window.AA.derby.fish }));
+  await page.evaluate(() => window.AA.closeModal());
+  await page.evaluate(() => window.AA.finishDerby());
+  await until(() => /Daily Derby/.test(document.getElementById('sheet').innerText), 2500);
+  const derbyEnd = await page.evaluate(() => ({ modal: document.getElementById('sheet').className, plays: window.AA.state.derby.plays, best: window.AA.state.derby.bestScore }));
+  await page.evaluate(() => window.AA.closeModal());
+  await page.evaluate(() => {
+    window.__origFetchDerbyBoard = window.Cloud.fetchDerbyBoard;
+    window.Cloud.fetchDerbyBoard = async () => [{ name: 'TestAngler', score: 777, fish: 5 }];
+    window.AA.openJournal('quests');
+  });
+  await new Promise(r => setTimeout(r, 250));
+  await page.click('[data-derby-refresh]');
+  await new Promise(r => setTimeout(r, 300));
+  const boardInfo = await page.evaluate(() => ({ rows: document.querySelectorAll('.derby-row').length, text: (document.querySelector('.derby-rows') || {}).innerText || '' }));
+  await page.evaluate(() => { window.Cloud.fetchDerbyBoard = window.__origFetchDerbyBoard; window.AA.closeModal(); });
+
+  // Crab pots: set, ready, collect into result modal
+  await page.evaluate(() => { window.AA.forceRealm('millpond'); window.AA.setSpot(0); window.AA.addCoins(120); window.AA.openJournal('creel'); });
+  await new Promise(r => setTimeout(r, 300));
+  await page.click('[data-set-trap]');
+  await new Promise(r => setTimeout(r, 200));
+  const trapSet = await page.evaluate(() => ({ count: window.AA.traps, inList: document.querySelectorAll('.trap-row').length }));
+  await page.evaluate(() => { if (window.AA.state.traps[0]) window.AA.state.traps[0].t = window.AA.state.traps[0].ready; window.AA.openJournal('creel'); });
+  await new Promise(r => setTimeout(r, 300));
+  const trapReady = await page.evaluate(() => !!document.querySelector('[data-collect-trap]:not([disabled])'));
+  if (trapReady) await page.click('[data-collect-trap]');
+  await until(() => window.AA.mode === 'result', 3000);
+  const trapResult = await page.evaluate(() => ({ traps: window.AA.traps, modal: document.getElementById('sheet').className }));
+  await page.evaluate(() => window.AA.closeModal());
+  await new Promise(r => setTimeout(r, 150));
+
+  // Tank nursery roe: day wrap breeds roe, collect converts to coins
+  await page.evaluate(() => { window.AA.state.tank = ['minnow']; window.AA.state.tankRoe = 0; window.AA.state.dayT = 0.9999; });
+  await new Promise(r => setTimeout(r, 320));
+  const roeGain = await page.evaluate(() => window.AA.state.tankRoe);
+  const coinsBeforeRoe = await page.evaluate(() => window.AA.state.coins);
+  await page.evaluate(() => window.AA.openModal('tank'));
+  await new Promise(r => setTimeout(r, 300));
+  await page.click('[data-collect-roe]');
+  await new Promise(r => setTimeout(r, 220));
+  const roeInfo = await page.evaluate(() => ({ roe: window.AA.state.tankRoe, coins: window.AA.state.coins }));
+  await page.evaluate(() => window.AA.closeModal());
+
+  // Cooking + technique selector in shop
+  await page.evaluate(() => {
+    window.AA.state.creel.push({ spId: 'minnow', size: 12, weight: 0.1, qIdx: 2, vIdx: 0, coins: 25 });
+    window.AA.addCoins(500);
+    window.AA.openModal('shop');
+  });
+  await new Promise(r => setTimeout(r, 350));
+  const shopExtras = await page.evaluate(() => ({ cook: document.querySelectorAll('[data-cook]').length, skills: document.querySelectorAll('[data-style-skill]').length }));
+  await page.click('[data-cook="chowder"]');
+  await new Promise(r => setTimeout(r, 220));
+  await page.click('[data-style-skill="snap"]');
+  await new Promise(r => setTimeout(r, 220));
+  const cookInfo = await page.evaluate(() => ({ chum: window.AA.state.buffs.chum, style: window.AA.state.styleSkill, creel: window.AA.state.creel.length }));
+  await page.evaluate(() => { window.AA.state.styleSkill = 'balanced'; window.AA.closeModal(); });
+  const seasonInfo = await page.evaluate(() => ({ season: window.AA.season.split('|')[0], value: window.AA.season }));
+
+  if (!(lureWait.trawling > 0 && lureHeat > 0.3 && trawlInfo.hasBonus && trawlInfo.text &&
+    iceInfo.spot === 2 && iceInfo.iceT > 0 && iceInfo.mode === 'wait' &&
+    journalExtras.orders >= 1 && journalExtras.rumors >= 1 && journalExtras.derbyBanner && orderClaimed &&
+    derbyStart.t > 0 && derbyStart.chip && derbyMid.score > 0 && derbyMid.fish >= 1 &&
+    /sheet-derby/.test(derbyEnd.modal) && derbyEnd.plays === 1 && derbyEnd.best > 0 &&
+    boardInfo.rows >= 1 && /TestAngler/.test(boardInfo.text) &&
+    trapSet.count === 1 && trapSet.inList >= 1 && trapReady && trapResult.traps === 0 && /sheet-result/.test(trapResult.modal) &&
+    roeGain > 0 && roeInfo.roe === 0 && roeInfo.coins > coinsBeforeRoe &&
+    shopExtras.cook === 3 && shopExtras.skills === 4 && cookInfo.chum >= 8 && cookInfo.style === 'snap' &&
+    /^(winter|spring|summer|autumn)$/.test(seasonInfo.season))) {
+    throw new Error('EXTRAS FAILED: ' + JSON.stringify({ lureWait, lureHeat, trawlInfo, iceInfo, journalExtras, order, orderClaimed, derbyStart, derbyMid, derbyEnd, boardInfo, trapSet, trapReady, trapResult, roeGain, roeInfo, coinsBeforeRoe, shopExtras, cookInfo, seasonInfo }));
+  }
+  console.log('EXTRAS:', JSON.stringify({ lure: { wait: lureWait, heat: lureHeat, trawl: trawlInfo }, ice: iceInfo, journal: journalExtras, orderClaimed, derby: { start: derbyStart, mid: derbyMid, end: derbyEnd }, board: boardInfo, trap: { set: trapSet, ready: trapReady, result: trapResult }, roe: { gain: roeGain, info: roeInfo }, shop: { extras: shopExtras, cook: cookInfo }, season: seasonInfo }));
+
   // --- atlas lore selection + zone travel animation ---
   await page.evaluate(() => { window.AA.forceLevel(40); window.AA.openModal('atlas'); });
   await new Promise(r => setTimeout(r, 700));
@@ -747,14 +891,17 @@ const CHROME_CANDIDATES = [
     C.writeSyncMeta({ userId: 'user-1', lastCloudUpdatedAt: 100, lastSyncedAt: 100, dirty: false });
     const metaSaved = C.readSyncMeta();
     return {
-      configured: C.isConfigured(), table: C.SYNC_TABLE, decisions, meta, cleared, metaSaved,
+      configured: C.isConfigured(), table: C.SYNC_TABLE, derbyTable: C.DERBY_TABLE,
+      derbyFns: typeof C.fetchDerbyBoard === 'function' && typeof C.submitDerbyScore === 'function',
+      decisions, meta, cleared, metaSaved,
       parsedOk: !!(parsed && parsed.tokens && parsed.tokens.access_token === 'tok' && parsed.type === 'magiclink'),
       errOk: !!(err && /Nope/.test(err.error)),
       oauthOk: /\/auth\/v1\/authorize\?provider=discord&redirect_to=/.test(oauth)
     };
   });
   const cloudChecks = {
-    configOk: cloudPure.configured && cloudPure.table === 'anglers_atlas_saves',
+    configOk: cloudPure.configured && cloudPure.table === 'anglers_atlas_saves' &&
+      cloudPure.derbyTable === 'anglers_atlas_derby' && cloudPure.derbyFns,
     decisionsOk: cloudPure.decisions.pushNoCloud === 'push' && cloudPure.decisions.conflictNewDevice === 'conflict' &&
       cloudPure.decisions.conflictOtherUser === 'conflict' && cloudPure.decisions.none === 'none' &&
       cloudPure.decisions.pushDirty === 'push' && cloudPure.decisions.pull === 'pull' && cloudPure.decisions.conflictBoth === 'conflict',

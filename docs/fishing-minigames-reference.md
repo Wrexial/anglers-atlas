@@ -43,6 +43,12 @@ endgame celebration.
 
 > Note: several of these games include multiple entries or update-specific variants; the
 > interaction descriptions are the common pattern rather than an exact frame-by-frame spec.
+>
+> **Implementation status:** all 12 candidate mechanics from section 4 have since been
+> implemented in Angler's Atlas — lure twitching + readable shadows, deep-cast trawl schools,
+> Hoarfrost Cut Ice Hole, seasons + festival tides, 4 Technique stances, Inn Orders + Rumor
+> Board, Daily Derby + shared Supabase leaderboard, crab pots, Cook Dishes, and tank nursery
+> roe. The comparison table below reflects the state at the time of the original research pass.
 
 ---
 
@@ -58,17 +64,17 @@ endgame celebration.
 | Aim / harpoon / spearfishing | Dave the Diver, Assassin's Creed, Ridiculous Fishing | **Yes** — Harpoon Mark |
 | Rhythm / prompt sequence | FFXIV, Fire Emblem, Hades (timing prompt) | **Yes** — Song of the Catch with touch buttons |
 | Multi-phase boss duel | Big-fish hunts in RPGs/MMOs | **Yes** — Legendary Duel (2–3 phases) |
-| Lure action / twitching to attract fish | Zelda, Animal Crossing | **No** — bait is selected from a rail, no active lure movement |
-| Fish shadows / size tells | Animal Crossing, Stardew, Hades | **Partial** — ambient silhouettes exist, but they do not telegraph species or size |
+| Lure action / twitching to attract fish | Zelda, Animal Crossing | **Yes** — tap/SPACE during wait twitches the lure and builds heat |
+| Fish shadows / size tells | Animal Crossing, Stardew, Hades | **Yes** — lure shadows scale by tier; rarer fish cast bigger shadows |
 | Weather / time / depth / bait conditions | Stardew, Animal Crossing, FFXIV, RDR2 | **Yes** — time-of-day, weather, depth, bait, spots, best-time preference |
 | Hotspots / bubbles / feeding rings | Genshin, Palia, New World, FFXIV | **Yes** — feeding rings boost rare odds and bite speed |
-| Traps / pots / nets / trawling | Stardew crab pots, Terraria, Dredge trawling, FFXIV ocean fishing | **No** — every catch is rod-based |
-| Ice fishing / special environment variant | The Long Dark, Animal Crossing winter | **No** — Hoarfrost is visually icy but uses the same rod loop |
-| Tournaments / timed festivals | Animal Crossing Fishing Tourney, Stardew derby-style events, arcade fishing | **No** — daily goals and milestones, but no timed contest mode |
-| NPC requests / cooking / recipes from fish | Dave the Diver, Stardew, Disney Dreamlight Valley | **Partial** — Creel selling + bait crafting, no NPC orders or fish dishes |
+| Traps / pots / nets / trawling | Stardew crab pots, Terraria, Dredge trawling, FFXIV ocean fishing | **Yes** — crab pots (Creel tab) + deep-cast trawl schools |
+| Ice fishing / special environment variant | The Long Dark, Animal Crossing winter | **Yes** — Hoarfrost third spot “Cut Ice Hole” (fast bites, 18s freeze) |
+| Tournaments / timed festivals | Animal Crossing Fishing Tourney, Stardew derby-style events, arcade fishing | **Yes** — 60s Daily Derby with shared async leaderboard |
+| NPC requests / cooking / recipes from fish | Dave the Diver, Stardew, Disney Dreamlight Valley | **Yes** — daily Inn Orders + Cook Dishes in Tackle Shop |
 | Aquarium / collection / museum | Animal Crossing, Stardew fish pond | **Yes** — Fish Tank (up to 6 species, decorations) + Compendium |
-| Fish pond / breeding / passive growth | Stardew fish ponds | **No** |
-| Co-op / social fishing | Sea of Thieves, Webfishing, Stardew co-op, OSRS Tempoross | **No** — cloud sync only, single-player sessions |
+| Fish pond / breeding / passive growth | Stardew fish ponds | **Yes** — tank breeds nursery roe each day cycle to collect |
+| Co-op / social fishing | Sea of Thieves, Webfishing, Stardew co-op, OSRS Tempoross | **Partial** — async shared Daily Derby leaderboard (no live co-op) |
 | Arcade score chase / upgrades | Ridiculous Fishing, Sega Bass Fishing, Cast n Chill | **Partial** — rod tiers and mods, no arcade score/combo mode |
 | Environmental hazards / line snapping | Angler's Atlas original | **Yes** — snags/tangle, strain/tension snap, weather difficulty |
 | Collection/journal/achievements | Nearly all modern fishing games | **Yes** — Compendium, Journal, goals, achievements, postcards, log |
@@ -112,6 +118,9 @@ Ordered roughly by fit with the existing cozy, single-player, Pixi/vanilla archi
 12. **Rod/lure playstyle skills** — Genshin rod stability / Stardew tackle. Add two or three
     "technique" toggles (steady reel, snap hook, drift cast) as side-grade loadouts rather
     than only numeric upgrades.
+
+> All 12 items above are implemented in the current build. The next logical step would be
+> true real-time co-op / shared trips or expanded seasonal events.
 
 ---
 
